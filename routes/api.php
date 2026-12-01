@@ -171,6 +171,11 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::get('/compras/historial-producto/{producto}', [CompraApiController::class, 'historialProducto']);
         Route::get('/compras/{compra}', [CompraApiController::class, 'show'])->whereNumber('compra');
     });
+    // Listado de productos que puede comprar el mesero (sin «compras.completa»)
+    Route::middleware('permission:compras.listado')->group(function () {
+        Route::get('/compras/listado', [CompraApiController::class, 'listado']);
+        Route::put('/compras/listado', [CompraApiController::class, 'guardarListado']);
+    });
     Route::middleware('permission:compras.gestionar')->group(function () {
         Route::post('/compras/ordenes', [OrdenCompraApiController::class, 'store']);
         Route::put('/compras/ordenes/{orden}', [OrdenCompraApiController::class, 'update']);

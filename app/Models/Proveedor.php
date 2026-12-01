@@ -31,6 +31,15 @@ class Proveedor extends Model
         'activo' => 'boolean',
     ];
 
+    /**
+     * Proveedor de las compras de contado en que no se eligió uno (se compró en la tienda
+     * de la esquina). Se crea la primera vez que hace falta.
+     */
+    public static function sinProveedor(): self
+    {
+        return self::firstOrCreate(['nombre' => 'Sin proveedor'], ['dias_credito' => 0, 'saldo' => 0, 'activo' => true]);
+    }
+
     public function compras()
     {
         return $this->hasMany(Compra::class);

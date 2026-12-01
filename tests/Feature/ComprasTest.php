@@ -168,7 +168,7 @@ class ComprasTest extends TestCase
 
     public function test_compra_de_contado_desde_caja_genera_egreso(): void
     {
-        $this->actuarComo('cajero')->givePermissionTo('compras.gestionar');
+        $this->actuarComo('cajero')->givePermissionTo(['compras.gestionar', 'compras.completa']);
 
         $this->comprar([
             'condicion' => 'contado',
@@ -385,6 +385,76 @@ class ComprasTest extends TestCase
             ->assertJsonPath('resumen.compras', 2)
             ->assertJsonPath('resumen.vencido', 50)
             ->assertJsonPath('productos.0.nombre', 'Harina');
+    }
+
+    public function test_compra_de_contado_sin_proveedor_queda_a_sin_proveedor(): void
+    {
+        $this->actuarComo('admin');
+
+        $this->comprar([
+            'proveedor_id' => null, 'numero_documento' => null, 'condicion' => 'contado',
+            'pago'         => ['origen' => 'caja', 'caja_id' => $this->caja->id],
+        ])->assertCreated()->assertJsonPath('compra.saldo', 0);
+
+        $compra = Compra::first();
+        $this->assertSame('Sin proveedor', $compra->proveedor->nombre);
+        $this->assertEquals(200, $this->stock($this->harina)); // 1 quintal = 100 lb
+
+        // Una segunda compra usa el mismo «Sin proveedor»
+        $this->comprar([
+            'proveedor_id' => null, 'numero_documento' => null, 'condicion' => 'contado',
+            'pago'         => ['origen' => 'caja', 'caja_id' => $this->caja->id],
+            'items'        => [['producto_id' => $this->huevo->id, 'cantidad' => 2, 'costo_unitario' => 1]],
+        ])->assertCreated();
+        $this->assertSame(1, Proveedor::where('nombre', 'Sin proveedor')->count());
+
+        // Al crédito sí hace falta el proveedor
+        $this->comprar(['proveedor_id' => null])->assertStatus(422)
+            ->assertJsonPath('message', 'Para comprar al crédito elige el proveedor');
+    }
+
+    public function test_el_mesero_compra_hoy_con_credito_fiscal_y_solo_productos_del_listado(): void
+    {
+        $this->actuarComo('mesero');
+        $pago = ['origen' => 'caja', 'caja_id' => $this->caja->id];
+
+        // Sin productos en el listado no ve ninguno para comprar
+        $this->getJson('/api/compras/catalogo')->assertOk()->assertJsonCount(0, 'productos');
+        $this->comprar(['condicion' => 'contado', 'pago' => $pago])->assertStatus(422)
+            ->assertJsonPath('message', 'Solo puedes comprar productos del listado de compras: Harina no está.');
+        // El listado lo maneja el administrador
+        $this->getJson('/api/compras/listado')->assertStatus(403);
+
+        $this->actuarComo('admin');
+        $this->getJson('/api/compras/listado')->assertOk()->assertJsonPath('productos.0.en_listado', false);
+        $this->putJson('/api/compras/listado', ['producto_ids' => [$this->harina->id]])->assertOk()->assertJsonPath('total', 1);
+        $this->assertTrue($this->harina->fresh()->en_listado_compras);
+        $this->assertFalse($this->huevo->fresh()->en_listado_compras);
+
+        $this->actuarComo('mesero');
+        $this->getJson('/api/compras/catalogo')->assertOk()->assertJsonCount(1, 'productos')->assertJsonPath('productos.0.nombre', 'Harina');
+
+        // Aunque mande otra fecha y otro documento, queda con hoy y Crédito fiscal
+        $this->comprar([
+            'fecha' => today()->subDays(3)->toDateString(), 'tipo_documento' => 'factura',
+            'condicion' => 'contado', 'pago' => $pago,
+        ])->assertCreated();
+        $compra = Compra::first();
+        $this->assertSame(today()->toDateString(), $compra->fecha->toDateString());
+        $this->assertSame('ccf', $compra->tipo_documento);
+
+        $this->comprar([
+            'condicion' => 'contado', 'pago' => $pago, 'numero_documento' => '999',
+            'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 2, 'costo_unitario' => 1]],
+        ])->assertStatus(422)->assertJsonPath('message', 'Solo puedes comprar productos del listado de compras: Huevo no está.');
+
+        // El admin compra cualquier producto, con su fecha y documento
+        $this->actuarComo('admin');
+        $this->getJson('/api/compras/catalogo')->assertOk()->assertJsonCount(2, 'productos');
+        $this->comprar([
+            'fecha' => today()->subDay()->toDateString(), 'tipo_documento' => 'factura', 'numero_documento' => '555',
+            'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 2, 'costo_unitario' => 1]],
+        ])->assertCreated()->assertJsonPath('compra.tipo_documento', 'factura');
     }
 
     public function test_permisos_de_compras(): void

@@ -13,6 +13,7 @@ use App\Models\PagoProveedor;
 use App\Models\Producto;
 use App\Models\Proveedor;
 use App\Models\UnidadesMedida;
+use App\Services\AuditoriaService;
 use App\Services\CompraService;
 use App\Services\CuentaPagarService;
 use Illuminate\Http\Request;
@@ -101,11 +102,13 @@ class CompraApiController extends Controller
         ];
     }
 
-    // GET /compras/catalogo: productos que se compran (incluida materia prima) y unidades
-    public function catalogo()
+    // GET /compras/catalogo: productos que se compran (incluida materia prima) y unidades.
+    // Sin «compras.completa» (el mesero) solo los del listado de compras
+    public function catalogo(Request $request)
     {
         $productos = Producto::with('unidadMedida:id,nombre,abreviatura,tipo')
             ->where('activo', true)->orderBy('nombre')
+            ->when(!$request->user()->can('compras.completa'), fn ($q) => $q->where('en_listado_compras', true))
             ->get(['id', 'nombre', 'sku', 'clase', 'unidad_medida_id', 'costo_unitario', 'controla_stock', 'permite_fraccion']);
 
         return response()->json([
@@ -174,10 +177,16 @@ class CompraApiController extends Controller
     {
         // El mesero paga las compras de contado siempre con dinero de la caja y en efectivo
         $entrada = $request->input('condicion') === 'contado' ? PagoEnCaja::forzar($request->all(), 'pago') : $request->all();
+        // Sin «compras.completa» (el mesero): fecha de hoy, Crédito fiscal y solo productos del listado
+        $completa = $request->user()->can('compras.completa');
+        if (!$completa) {
+            $entrada['fecha'] = today()->toDateString();
+            $entrada['tipo_documento'] = 'ccf';
+        }
 
         $validator = validator($entrada, [
             'uuid'                     => 'required|uuid',
-            'proveedor_id'             => 'required|integer|exists:proveedores,id',
+            'proveedor_id'             => 'nullable|required_if:condicion,credito|integer|exists:proveedores,id',
             'orden_compra_id'          => 'nullable|integer',
             'fecha'                    => 'required|date',
             'tipo_documento'           => 'required|in:factura,ccf,ticket,otro',
@@ -198,7 +207,7 @@ class CompraApiController extends Controller
             'pago.metodo_pago_id'      => 'nullable|integer|exists:metodos_pago,id',
             'pago.referencia'          => 'nullable|string|max:100',
         ], [
-            'proveedor_id.required'    => 'Elige el proveedor',
+            'proveedor_id.required_if' => 'Para comprar al crédito elige el proveedor',
             'fecha.required'           => 'Indica la fecha de la compra',
             'condicion.required'       => 'Indica si es de contado o al crédito',
             'items.required'           => 'Agrega al menos un producto',
@@ -210,6 +219,17 @@ class CompraApiController extends Controller
             return $this->errorValidacion($validator);
         }
 
+        if (!$completa) {
+            $ids = collect($entrada['items'])->pluck('producto_id')->unique();
+            $fuera = Producto::whereIn('id', $ids)->where('en_listado_compras', false)->pluck('nombre');
+            if ($fuera->isNotEmpty() || Producto::whereIn('id', $ids)->count() !== $ids->count()) {
+                return response()->json([
+                    'success' => 0,
+                    'message' => 'Solo puedes comprar productos del listado de compras' . ($fuera->isNotEmpty() ? ': ' . $fuera->join(', ') . ' no está.' : '.'),
+                ], 422);
+            }
+        }
+
         // De contado el pago forma parte de la misma recepción: basta el permiso de compras
         $compra = CompraService::registrar($validator->validated(), $request->user());
 
@@ -218,6 +238,50 @@ class CompraApiController extends Controller
             'message' => "Compra {$compra->numero} registrada",
             'compra'  => self::formato($compra->fresh()),
         ], $compra->wasRecentlyCreated ? 201 : 200);
+    }
+
+    // GET /compras/listado: los productos activos y si están en el listado de compras
+    public function listado()
+    {
+        $productos = Producto::with(['categorias:id,nombre', 'unidadMedida:id,abreviatura'])
+            ->where('activo', true)->orderBy('nombre')
+            ->get(['id', 'nombre', 'unidad_medida_id', 'en_listado_compras']);
+
+        return response()->json([
+            'success'   => 1,
+            'productos' => $productos->map(fn ($p) => [
+                'id'        => $p->id,
+                'nombre'    => $p->nombre,
+                'categorias' => $p->categorias->pluck('nombre')->values(),
+                'unidad'    => $p->unidadMedida?->abreviatura,
+                'en_listado' => (bool) $p->en_listado_compras,
+            ]),
+        ]);
+    }
+
+    // PUT /compras/listado {producto_ids: []}: el listado completo queda con esos productos
+    public function guardarListado(Request $request)
+    {
+        $validator = validator($request->all(), [
+            'producto_ids'   => 'present|array|max:2000',
+            'producto_ids.*' => 'integer|exists:productos,id',
+        ]);
+        if ($validator->fails()) {
+            return $this->errorValidacion($validator);
+        }
+
+        $ids = collect($request->producto_ids)->unique()->values();
+        $antes = Producto::where('en_listado_compras', true)->orderBy('nombre')->pluck('nombre');
+        Producto::where('en_listado_compras', true)->whereNotIn('id', $ids)->update(['en_listado_compras' => false]);
+        Producto::whereIn('id', $ids)->update(['en_listado_compras' => true]);
+        $despues = Producto::where('en_listado_compras', true)->orderBy('nombre')->pluck('nombre');
+
+        if ($antes->values()->all() !== $despues->values()->all()) {
+            AuditoriaService::registrar('compras', 'listado', null,
+                ['productos' => $antes->join(', ')], ['productos' => $despues->join(', ')], 'Listado de compras');
+        }
+
+        return response()->json(['success' => 1, 'message' => 'Listado de compras guardado', 'total' => $despues->count()]);
     }
 
     // POST /compras/{compra}/anular

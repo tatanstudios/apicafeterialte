@@ -187,7 +187,16 @@ class CompraService
             return $existente;
         }
 
-        $proveedor = Proveedor::find($datos['proveedor_id']);
+        // El proveedor es opcional de contado: sin él la compra queda a «Sin proveedor».
+        // Al crédito sí hace falta (a alguien se le queda debiendo)
+        if (empty($datos['proveedor_id'])) {
+            if (($datos['condicion'] ?? null) === 'credito') {
+                throw new NegocioException('Para comprar al crédito elige el proveedor');
+            }
+            $proveedor = Proveedor::sinProveedor();
+        } else {
+            $proveedor = Proveedor::find($datos['proveedor_id']);
+        }
         if (!$proveedor || !$proveedor->activo) {
             throw new NegocioException('El proveedor no existe o está desactivado');
         }
