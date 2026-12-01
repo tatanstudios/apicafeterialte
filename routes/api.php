@@ -266,10 +266,10 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     // La tablet que imprime (servidor en la nube): toma la cola y reporta el resultado
     Route::post('/impresion/cola/tomar', [ImpresionApiController::class, 'tomarCola'])->middleware('permission:pos.vender|pos.precuentas');
     Route::post('/impresion/trabajos/{trabajo}/resultado', [ImpresionApiController::class, 'resultadoDispositivo'])->middleware('permission:pos.vender|pos.precuentas');
-    // «impresoras.errores» (el mesero): solo ve las que fallaron y las reintenta; quitarlas es de quien configura
+    // «impresoras.errores» (el mesero): solo ve las que fallaron, las reintenta o las borra
     Route::get('/impresion/trabajos', [ImpresionApiController::class, 'trabajos'])->middleware('permission:impresoras.gestionar|impresoras.errores');
-    Route::delete('/impresion/trabajos', [ImpresionApiController::class, 'eliminarErrores'])->middleware('permission:impresoras.gestionar');
-    Route::delete('/impresion/trabajos/{trabajo}', [ImpresionApiController::class, 'eliminar'])->middleware('permission:impresoras.gestionar');
+    Route::delete('/impresion/trabajos', [ImpresionApiController::class, 'eliminarErrores'])->middleware('permission:impresoras.gestionar|impresoras.errores');
+    Route::delete('/impresion/trabajos/{trabajo}', [ImpresionApiController::class, 'eliminar'])->middleware('permission:impresoras.gestionar|impresoras.errores');
     Route::post('/impresion/trabajos/{trabajo}/reintentar', [ImpresionApiController::class, 'reintentar'])
         ->middleware('permission:impresoras.gestionar|impresoras.errores|pos.vender');
 
