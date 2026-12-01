@@ -590,8 +590,9 @@ class ImpresionService
             $doc->normal();
         }
         if (!empty($datos['cancelado'])) {
-            $doc->avanzar()->negrita()->grande();
-            $parrafo('** CANCELADO **', intdiv($ancho, 2));
+            // Igual que el área: doble alto y negrita, sin doble ancho
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** CANCELADO **', $ancho);
             $doc->normal()->negrita()->linea('No preparar lo siguiente')->normal();
         }
 
