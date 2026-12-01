@@ -83,6 +83,7 @@ return [
 
         // Impresoras
         'impresoras.gestionar'      => 'Configurar impresoras',
+        'impresoras.errores'        => 'Ver y reintentar impresiones con error',
 
         // Reportes
         'reportes.ver'              => 'Ver reportes',
@@ -149,6 +150,7 @@ return [
             'produccion.ver', 'produccion.registrar', 'mermas.registrar',
             'clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar', 'pedidos.gestionar',
             'gastos.ver', 'gastos.registrar',
+            'impresoras.errores',
             // Sin «manuales.ver»: los manuales solo los ve el administrador (2026-11-30, pedido del cliente)
         ],
     ],
@@ -218,6 +220,7 @@ return [
         'gastos.cambiar_fecha' => 'Al registrar un gasto puede elegir otro día (ayer o uno anterior). Sin este permiso el gasto siempre queda con la fecha de hoy.',
 
         'impresoras.gestionar' => 'Configura las impresoras térmicas: conexión (desde la tablet, red o USB), tipo (ESC/POS o Star), papel, qué imprime, cajón, y las pruebas de impresión. Ve las impresiones con error para reintentarlas o borrarlas.',
+        'impresoras.errores' => 'Ve solo las impresiones con error (una comanda o ticket que no salió: impresora apagada, sin papel, fuera del Wi-Fi) y las reintenta. No configura impresoras ni quita errores de la lista. En la tablet sale en Ajustes › Impresiones con error.',
 
         'reportes.ver' => 'Entra a Reportes: ventas por día, hora, empleado y forma de pago, productos más vendidos, utilidad estimada, cierres de caja, compras, gastos, inventario valorizado, kárdex, producción, mermas y cuentas por cobrar y por pagar. Con este permiso el panel de inicio muestra también la utilidad y el resumen del mes.',
         'historial.ver_todo' => 'En los historiales por fecha (ventas, compras, gastos y producción) ve lo que registraron todos los usuarios, de cualquier fecha. Sin este permiso cada quien ve solo lo que registró él mismo y solo de los últimos 7 días (también en mermas, kárdex y cierres); los totales también son solo de eso.',

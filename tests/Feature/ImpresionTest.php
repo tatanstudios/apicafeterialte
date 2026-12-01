@@ -243,6 +243,21 @@ class ImpresionTest extends TestCase
         $this->getJson('/api/impresion/trabajos?estado=error')->assertOk()->assertJsonPath('total', 0);
     }
 
+    public function test_el_mesero_ve_solo_las_impresiones_con_error_y_no_las_quita(): void
+    {
+        $trabajo = fn (string $estado) => TrabajoImpresion::create(['tipo' => 'cierre', 'estado' => $estado, 'intentos' => 1,
+            'error' => $estado === 'error' ? 'No se pudo conectar' : null, 'contenido' => 'x']);
+        [$error, $impreso] = [$trabajo('error'), $trabajo('impreso')];
+
+        $this->actuarComo('mesero');
+        // Pide todas, pero solo recibe las que fallaron
+        $this->getJson('/api/impresion/trabajos')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('trabajos.0.id', $error->id);
+        $this->deleteJson("/api/impresion/trabajos/{$error->id}")->assertStatus(403);
+        $this->deleteJson('/api/impresion/trabajos')->assertStatus(403);
+        $this->assertNotNull(TrabajoImpresion::find($impreso->id));
+    }
+
     public function test_eliminar_impresiones_con_error_una_o_todas(): void
     {
         $trabajo = fn (string $estado) => TrabajoImpresion::create(['tipo' => 'cierre', 'estado' => $estado, 'intentos' => 1,

@@ -138,6 +138,10 @@ class ImpresionApiController extends Controller
     public function trabajos(Request $request)
     {
         $request->validate(['estado' => 'nullable|in:pendiente,impreso,error']);
+        // Sin «impresoras.gestionar» (solo «impresoras.errores»): únicamente las que fallaron
+        if (!$request->user()->can('impresoras.gestionar')) {
+            $request->merge(['estado' => 'error']);
+        }
 
         $trabajos = TrabajoImpresion::with(['impresora', 'usuario:id,nombre'])
             ->when($request->filled('estado'), fn ($q) => $q->where('estado', $request->estado))
