@@ -36,6 +36,32 @@ class InventarioTest extends TestCase
         ]);
     }
 
+    public function test_entradas_y_salidas_tienen_cada_una_su_permiso(): void
+    {
+        $producto = $this->crearProducto(10);
+
+        // El mesero hace las dos de entrada; si el administrador le quita las salidas, solo entra
+        $mesero = $this->actuarComo('mesero');
+        $this->assertTrue($mesero->can('inventario.registrar') && $mesero->can('inventario.salidas'));
+        \Spatie\Permission\Models\Role::findByName('mesero', 'api')->revokePermissionTo('inventario.salidas');
+        $mesero->unsetRelation('roles')->unsetRelation('permissions');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->registrar($producto, 'entrada', 5)->assertOk();
+        $this->registrar($producto, 'salida', 2)->assertStatus(403);
+        $this->assertEquals(15, (float) Inventario::where('producto_id', $producto->id)->value('stock_actual'));
+
+        // Varias líneas a la vez (entrada por categoría)
+        $otro = Producto::create(['nombre' => 'Concha', 'tipo' => 'bien', 'costo_unitario' => 0.10, 'unidad_medida_id' => $producto->unidad_medida_id]);
+        Inventario::create(['producto_id' => $otro->id, 'stock_actual' => 0, 'stock_minimo' => 0]);
+        $this->postJson('/api/inventario/entradas/registrar', [
+            'fecha' => now()->toDateString(), 'tipo' => 'entrada', 'descripcion' => 'Ingreso del día',
+            'items' => [['producto_id' => $producto->id, 'cantidad' => 20], ['producto_id' => $otro->id, 'cantidad' => 12]],
+        ])->assertOk();
+        $this->assertEquals(35, (float) Inventario::where('producto_id', $producto->id)->value('stock_actual'));
+        $this->assertEquals(12, (float) Inventario::where('producto_id', $otro->id)->value('stock_actual'));
+    }
+
     public function test_entrada_aumenta_stock_y_registra_usuario_y_auditoria(): void
     {
         $usuario  = $this->actuarComo('encargado_inventario');

@@ -46,7 +46,8 @@ return [
         'productos.precios'         => 'Cambiar precios y costos',
         'catalogos.gestionar'       => 'Gestionar categorías y unidades de medida',
         'inventario.ver'            => 'Ver existencias e historial de inventario',
-        'inventario.registrar'      => 'Registrar entradas y salidas de inventario',
+        'inventario.registrar'      => 'Registrar entradas de inventario',
+        'inventario.salidas'        => 'Registrar salidas de inventario',
         'inventario.ajustar'        => 'Realizar ajustes de inventario',
         'inventario.autorizar_baja' => 'Autorizar salidas y ajustes a la baja de insumos de receta',
         'inventario.kardex'         => 'Ver kardex',
@@ -141,7 +142,7 @@ return [
             // Sin «pos.descuento»: el mesero no ve ni aplica descuentos (2026-11-30, pedido del cliente)
             'pos.vender', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
             'caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.arqueo', 'caja.turno_compartido',
-            'productos.ver', 'inventario.ver', 'inventario.registrar', 'inventario.kardex',
+            'productos.ver', 'inventario.ver', 'inventario.registrar', 'inventario.salidas', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'cuentas_pagar.gestionar',
             'produccion.ver', 'produccion.registrar', 'mermas.registrar',
             'clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar', 'pedidos.gestionar',
@@ -183,7 +184,8 @@ return [
         'catalogos.gestionar' => 'Crea y edita las categorías de productos y las unidades de medida (con su conversión, por ejemplo 1 lb = 453.6 g).',
 
         'inventario.ver' => 'Ve las existencias de todos los productos, las alertas de stock bajo y los movimientos de inventario. Recibe los avisos de stock bajo en la campana.',
-        'inventario.registrar' => 'Registra entradas (lo que llega) y salidas (lo que se saca) de inventario con su motivo y costo. Las salidas de insumos de una receta activa piden además el PIN de quien tenga «Autorizar salidas y ajustes a la baja».',
+        'inventario.registrar' => 'Registra entradas de inventario (lo que llega sin compra: regalo del proveedor, préstamo, inventario inicial) con su motivo y costo, de un producto o de varios a la vez por categoría (por ejemplo, todo el pan). Lo comprado va en Compras.',
+        'inventario.salidas' => 'Registra salidas de inventario (consumo del personal, regalía, uso en el local) con su motivo. Las salidas de insumos de una receta activa piden además el código de seguridad de quien tenga «Autorizar salidas y ajustes a la baja».',
         'inventario.ajustar' => 'Hace ajustes por conteo físico: se escribe lo que se contó y el sistema registra la diferencia (faltante o sobrante) valorada al costo. También cambia el stock mínimo. Los ajustes a la baja de insumos de receta piden el PIN de quien tenga «Autorizar salidas y ajustes a la baja».',
         'inventario.autorizar_baja' => 'Su PIN autoriza las salidas y ajustes a la baja de insumos que se usan en recetas activas (por ejemplo, el aceite, que solo debe bajar con los platos vendidos). Así nadie baja esos insumos a mano sin que quede quién lo autorizó. Queda en Auditoría y en el kárdex.',
         'inventario.kardex' => 'Ve el kárdex de un producto: cada entrada y salida con fecha, motivo, quién la hizo, el saldo y el costo, desde el saldo inicial hasta el final del periodo.',

@@ -208,7 +208,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     });
 
     // ── INVENTARIO ────────────────────────────────────────────
-    Route::get('/inventario/stock', [InventarioApiController::class, 'stock'])->middleware('permission:inventario.ver|inventario.registrar');
+    Route::get('/inventario/stock', [InventarioApiController::class, 'stock'])->middleware('permission:inventario.ver|inventario.registrar|inventario.salidas');
 
     Route::middleware('permission:inventario.ver')->group(function () {
         Route::get('/inventario/entradas',      [InventarioApiController::class, 'listarEntradas']);
@@ -216,7 +216,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     });
 
     // Los ajustes además exigen inventario.ajustar (se valida en el controlador)
-    Route::post('/inventario/entradas/registrar', [InventarioApiController::class, 'registrarEntrada'])->middleware('permission:inventario.registrar|inventario.ajustar');
+    Route::post('/inventario/entradas/registrar', [InventarioApiController::class, 'registrarEntrada'])->middleware('permission:inventario.registrar|inventario.salidas|inventario.ajustar');
 
     Route::put('/inventario/stock-minimo/{producto}', [InventarioApiController::class, 'actualizarStockMinimo'])->middleware('permission:inventario.ajustar|productos.gestionar');
     Route::get('/inventario/alertas', [InventarioApiController::class, 'alertas'])->middleware('permission:inventario.ver|productos.gestionar');

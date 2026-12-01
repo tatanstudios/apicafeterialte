@@ -214,7 +214,12 @@ class InventarioApiController extends Controller
 
         // Los ajustes (fijar el stock a una cantidad) requieren un permiso aparte.
         // Se revisa antes de validar para no dar detalles a quien no puede hacerlo
-        $permisoRequerido = $request->input('tipo') === 'ajuste' ? 'inventario.ajustar' : 'inventario.registrar';
+        // Entradas, salidas y ajustes tienen cada uno su permiso (el admin decide cuáles da al mesero)
+        $permisoRequerido = match ($request->input('tipo')) {
+            'ajuste' => 'inventario.ajustar',
+            'salida' => 'inventario.salidas',
+            default  => 'inventario.registrar',
+        };
         if (!$request->user()->can($permisoRequerido)) {
             return response()->json([
                 'success' => 0,
