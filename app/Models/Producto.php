@@ -38,6 +38,7 @@ class Producto extends Model
         'permite_fraccion',
         'permite_sin_existencia',
         'imprime_comanda',
+        'en_lista_compras',
         'orden_pos',
         'color_pos',
         'costo_unitario',
@@ -55,6 +56,7 @@ class Producto extends Model
         'permite_fraccion' => 'boolean',
         'permite_sin_existencia' => 'boolean',
         'imprime_comanda'  => 'boolean',
+        'en_lista_compras' => 'boolean', // sale en «Por comprar» del cierre al llegar a su mínimo
         'orden_pos'        => 'integer',
         'activo'           => 'boolean',
     ];

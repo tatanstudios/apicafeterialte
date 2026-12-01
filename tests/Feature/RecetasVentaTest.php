@@ -498,6 +498,23 @@ class RecetasVentaTest extends TestCase
             ->assertJsonPath('por_comprar.0.producto', 'Limón');
     }
 
+    public function test_un_producto_puede_no_salir_en_por_comprar_aunque_avise_de_stock_bajo(): void
+    {
+        $this->actuarComo('admin');
+        $this->receta($this->limonada, [[$this->limon, 'Unidad', 4]])->assertCreated();
+        $this->vender([[$this->limonada, 3]], 3)->assertCreated(); // limón: 30 → 18, mínimo 20
+
+        // Se apaga «Sale en Por comprar del cierre» en el limón
+        $this->limon->update(['en_lista_compras' => false]);
+
+        $cerrado = CajaService::cerrar($this->turno, null, 23, auth()->id());
+        $this->assertFalse(collect($cerrado->resumen['por_comprar'])->contains('producto', 'Limón'));
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertOk()->assertJsonPath('por_comprar', []);
+
+        // Pero sigue en las alertas de stock bajo de Inventario
+        $this->assertTrue(collect(\App\Services\InventarioService::productosEnAlerta())->contains('producto', 'Limón'));
+    }
+
     public function test_el_ticket_de_cierre_puede_omitir_por_comprar(): void
     {
         $this->actuarComo('admin');

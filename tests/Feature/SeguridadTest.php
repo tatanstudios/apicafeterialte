@@ -21,9 +21,6 @@ class SeguridadTest extends TestCase
         'api/me/cambiar-usuario',      // tablet bloqueada: el PIN de otro usuario abre su propia sesión
         'api/configuracion/negocio',   // lectura: moneda y datos del ticket (el POST pide permiso)
         'api/caja/catalogos',          // cajas y formas de pago para elegir la caja del dispositivo
-        // Notificaciones propias: cada usuario solo ve, marca y borra las suyas
-        'api/notificaciones', 'api/notificaciones/resumen', 'api/notificaciones/leer-todas',
-        'api/notificaciones/{id}', 'api/notificaciones/{id}/leer',
     ];
 
     // ── Revisión de rutas ─────────────────────────────────────

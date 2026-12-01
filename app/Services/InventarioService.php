@@ -156,9 +156,6 @@ class InventarioService
         $inventario->stock_actual = $stockResultante;
         $inventario->save();
 
-        // Aviso si el producto acaba de llegar a su mínimo o de quedar en negativo
-        NotificacionService::revisarStock($producto, $stockAnterior, $stockResultante, (float) $inventario->stock_minimo);
-
         // Registrar movimiento (historial completo)
         return MovimientoInventario::create([
             'producto_id'      => $productoId,
@@ -209,13 +206,15 @@ class InventarioService
      * primero los que están más lejos de su mínimo. Es también la lista de compras
      * del cierre de turno: lo que está arriba del mínimo no aparece.
      */
-    public static function productosEnAlerta(): array
+    public static function productosEnAlerta(bool $soloListaCompras = false): array
     {
         return Producto::query()
             ->join('inventario', 'inventario.producto_id', '=', 'productos.id')
             ->leftJoin('unidades_medida', 'unidades_medida.id', '=', 'productos.unidad_medida_id')
             ->where('productos.activo', true)
             ->where('productos.controla_stock', true)
+            // La lista del cierre deja fuera lo que se marcó «no sale en Por comprar» (sigue avisando de stock bajo)
+            ->when($soloListaCompras, fn ($q) => $q->where('productos.en_lista_compras', true))
             ->where(fn ($q) => $q->where('inventario.stock_actual', '<', 0)
                 ->orWhere(fn ($w) => $w->where('inventario.stock_minimo', '>', 0)
                     ->whereColumn('inventario.stock_actual', '<=', 'inventario.stock_minimo')))

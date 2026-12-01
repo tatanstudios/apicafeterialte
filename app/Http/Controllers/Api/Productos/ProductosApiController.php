@@ -13,7 +13,6 @@ use Illuminate\Validation\Rule;
 use App\Models\Inventario;
 use App\Services\AuditoriaService;
 use App\Services\InventarioService;
-use App\Services\NotificacionService;
 use Illuminate\Support\Facades\Log;
 
 class ProductosApiController extends Controller
@@ -35,6 +34,7 @@ class ProductosApiController extends Controller
             'permite_fraccion'    => 'required|boolean',
             'permite_sin_existencia' => 'nullable|boolean',
             'imprime_comanda'     => 'nullable|boolean',
+            'en_lista_compras'    => 'nullable|boolean',
             'costo_unitario'      => 'required|numeric|min:0',
             'precio_venta'        => 'required|numeric|min:0',
             'stock_minimo'        => 'nullable|numeric|min:0',
@@ -96,6 +96,8 @@ class ProductosApiController extends Controller
         ]
             // Si no viene (versión anterior de la app) se queda como estaba; al crear, encendido
             + ($request->has('imprime_comanda') ? ['imprime_comanda' => $request->boolean('imprime_comanda')] : [])
+            // Si sale en «Por comprar» del cierre; si no viene (versión anterior de la app) se queda como estaba
+            + ($request->has('en_lista_compras') ? ['en_lista_compras' => $request->boolean('en_lista_compras')] : [])
             // Solo tiene sentido si lleva inventario (Coca-Cola): se vende aunque marque 0. Si no viene
             // (versión anterior de la app) se queda como estaba, salvo que deje de llevar inventario
             + ($request->has('permite_sin_existencia') || !$controlaStock
@@ -389,6 +391,7 @@ class ProductosApiController extends Controller
                 'permite_fraccion' => $producto->permite_fraccion,
                 'permite_sin_existencia' => $producto->permite_sin_existencia,
                 'imprime_comanda'  => $producto->imprime_comanda,
+                'en_lista_compras' => $producto->en_lista_compras,
                 'costo_unitario'   => $producto->costo_unitario,
                 'precio_venta'     => $producto->precio_venta,
                 'stock_actual'     => (float) ($producto->inventario->stock_actual ?? 0),
@@ -476,9 +479,6 @@ class ProductosApiController extends Controller
                     ['stock_minimo' => $request->input('stock_minimo') ?: 0]
                 );
             }
-
-            // 5) Si ahora se vende sin existencia, sus avisos de agotado/negativo ya no aplican
-            NotificacionService::descartarAgotado($producto);
 
             DB::commit();
 

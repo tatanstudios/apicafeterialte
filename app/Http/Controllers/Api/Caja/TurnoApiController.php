@@ -203,7 +203,7 @@ class TurnoApiController extends Controller
             ] : null,
             // El efectivo no se retira al cerrar: lo contado queda como fondo del siguiente turno
             'fondo_sugerido' => CajaService::efectivoQueQuedo($caja->id),
-            'por_comprar' => InventarioService::productosEnAlerta(),
+            'por_comprar' => InventarioService::productosEnAlerta(true),
         ];
     }
 

@@ -442,7 +442,7 @@ class CajaService
             // Un turno cerrado conserva la lista de compras que dejó; uno abierto la calcula en vivo
             'por_comprar'        => !$turno->estaAbierto() && isset($turno->resumen['por_comprar'])
                 ? $turno->resumen['por_comprar']
-                : InventarioService::productosEnAlerta(),
+                : InventarioService::productosEnAlerta(true),
             // Datos del negocio: si el ticket de cierre imprime «POR COMPRAR» (la pantalla la muestra siempre)
             'ticket_por_comprar' => (bool) ConfiguracionNegocio::actual()->ticket_por_comprar,
             'efectivo_esperado'  => round($efectivoEsperado, 2),

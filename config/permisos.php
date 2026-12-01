@@ -183,7 +183,7 @@ return [
         'productos.precios' => 'Cambia el precio de venta y el costo de un producto que ya existe. Cada cambio queda en Auditoría con el precio de antes y el de después. Sin este permiso esos campos salen bloqueados en el formulario.',
         'catalogos.gestionar' => 'Crea y edita las categorías de productos y las unidades de medida (con su conversión, por ejemplo 1 lb = 453.6 g).',
 
-        'inventario.ver' => 'Ve las existencias de todos los productos, las alertas de stock bajo y los movimientos de inventario. Recibe los avisos de stock bajo en la campana.',
+        'inventario.ver' => 'Ve las existencias de todos los productos, las alertas de stock bajo y los movimientos de inventario.',
         'inventario.registrar' => 'Registra entradas de inventario (lo que llega sin compra: regalo del proveedor, préstamo, inventario inicial) con su motivo y costo, de un producto o de varios a la vez por categoría (por ejemplo, todo el pan). Lo comprado va en Compras.',
         'inventario.salidas' => 'Registra salidas de inventario (consumo del personal, regalía, uso en el local) con su motivo. Las salidas de insumos de una receta activa piden además el código de seguridad de quien tenga «Autorizar salidas y ajustes a la baja».',
         'inventario.ajustar' => 'Hace ajustes por conteo físico: se escribe lo que se contó y el sistema registra la diferencia (faltante o sobrante) valorada al costo. También cambia el stock mínimo. Los ajustes a la baja de insumos de receta piden el PIN de quien tenga «Autorizar salidas y ajustes a la baja».',

@@ -1158,10 +1158,6 @@
                 "Stock mínimo editable en la tabla.",
                 "Acceso al kárdex de cada producto."
               ]
-            },
-            {
-              "titulo": "Avisos",
-              "texto": "Cuando un producto llega a su mínimo o queda negativo, quienes ven inventario reciben un aviso en la campana (web) o en «Avisos» (tablet). Al reponerlo y volver a bajar, avisa otra vez."
             }
           ],
           "relacionados": [
