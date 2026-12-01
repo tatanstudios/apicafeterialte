@@ -227,8 +227,8 @@ class ImpresionTest extends TestCase
         $this->postJson("/api/admin/impresora/{$impresora->id}/test-produccion")->assertOk()->assertJsonPath('success', true);
 
         $texto = $this->transporte->texto();
-        foreach (['#031719', 'Solicitud de producción', 'Mesa: MESA 1', 'Ticket 1', 'CANT    DESCRIPCIÓN',
-            '1       Ice latte', '* saborizante caramelo', '* leche deslactosada', 'ORIGINAL'] as $linea) {
+        foreach (['#031719', 'Solicitud de producción', 'Mesa: MESA 1', 'Ticket 1', 'CANT  DESCRIPCIÓN',
+            '1     Ice latte', '* saborizante caramelo', '* leche deslactosada', 'ORIGINAL'] as $linea) {
             $this->assertStringContainsString($linea, $texto);
         }
         $this->assertStringNotContainsString('$', $texto);
@@ -292,11 +292,11 @@ class ImpresionTest extends TestCase
         $barra = mb_convert_encoding($porImpresora['Barra']['bytes'], 'UTF-8', 'CP850');
 
         $this->assertStringContainsString('PANADER', $horno);
-        $this->assertStringContainsString('6       Pan francés', $horno);
+        $this->assertStringContainsString('6     Pan francés', $horno);
         $this->assertStringContainsString('Solicitud de producción', $horno);
         $this->assertStringContainsString('ORIGINAL', $horno);
         $this->assertStringNotContainsString('Café', $horno);
-        $this->assertStringContainsString('2       Café con leche', $barra);
+        $this->assertStringContainsString('2     Café con leche', $barra);
         $this->assertStringNotContainsString('$', $barra); // la comanda no lleva precios
         // Cada ticket dice en grande de qué área es
         $this->assertStringContainsString('** COCINA **', $horno);
@@ -341,9 +341,25 @@ class ImpresionTest extends TestCase
         // Star: 42 columnas en vez de 48 (marca ESC ~ 42 para StarRaster); ESC/POS: igual que siempre
         $this->assertStringContainsString("\x1B~" . chr(42), \App\Services\ImpresionService::ticket($venta, $star)->bytes());
         $this->assertStringNotContainsString("\x1B~", \App\Services\ImpresionService::ticket($venta, $epson)->bytes());
-        // La comanda no cambia
+        // La comanda sale con la misma letra que el ticket de cobro: 42 columnas en la Star, sin doble alto en el detalle
         $comanda = \App\Services\ImpresionService::comanda([['producto_id' => $this->pan->id, 'nombre' => 'Pan', 'cantidad' => 1, 'unidad' => null]], $star);
-        $this->assertStringNotContainsString("\x1B~", $comanda->bytes());
+        $this->assertStringContainsString("\x1B~" . chr(42), $comanda->bytes());
+        $this->assertStringNotContainsString("\x1B~", \App\Services\ImpresionService::comanda([['producto_id' => $this->pan->id, 'nombre' => 'Pan', 'cantidad' => 1, 'unidad' => null]], $epson)->bytes());
+
+        // Una palabra más larga que el renglón no se sale del papel: sigue en el renglón de abajo
+        $largo = 'Pastelitodechocolateconfresasyvainillaespecialdelacasa'; // 54 letras
+        $bytes = \App\Services\ImpresionService::comanda(
+            [['producto_id' => $this->pan->id, 'nombre' => "Torta {$largo}", 'cantidad' => 1, 'unidad' => null]], $star)->bytes();
+        // Sin los comandos de la impresora (ESC/GS + letra + valor) queda solo el texto
+        $texto = mb_convert_encoding(preg_replace(['/\x1B@/', '/(\x1B[Ea!d~p]|\x1D!|\x1DV)./s'], '', $bytes), 'UTF-8', 'CP850');
+        $renglones = explode("\n", $texto);
+        foreach ($renglones as $r) {
+            $this->assertLessThanOrEqual(42, mb_strlen($r), "Renglón fuera del papel: {$r}");
+        }
+        $i = array_key_first(array_filter($renglones, fn ($r) => str_contains($r, 'Torta')));
+        $this->assertSame('1     Torta', rtrim($renglones[$i]));
+        // La palabra larga queda completa, partida en los renglones de abajo en su columna
+        $this->assertSame($largo, trim($renglones[$i + 1]) . trim($renglones[$i + 2]));
 
         // La Star de 48 columnas lo dibuja igual que una de 42 (letra más grande), no a 48
         $bytes = \App\Services\ImpresionService::ticket($venta, $star)->bytes();
@@ -536,30 +552,30 @@ class ImpresionTest extends TestCase
         $this->impresora(['predeterminada' => true]);
         $this->actuarComo('admin');
 
-        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id])->assertStatus(422);
-        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'motivo' => 'Dar cambio'])->assertJsonPath('impreso', true);
+        // Sin PIN el admin confirma con su contraseña
+        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'pin' => 'secreto123'])->assertStatus(422);
+        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'motivo' => 'Dar cambio', 'pin' => 'secreto123'])->assertJsonPath('impreso', true);
 
         $this->assertSame("\x1Bp\x00\x19\xFA", substr($this->transporte->enviados[0]['bytes'], -5));
         $this->assertDatabaseHas('auditorias', ['accion' => 'abrir_cajon', 'descripcion' => 'Dar cambio']);
     }
 
-    public function test_sin_el_permiso_el_cajon_se_abre_con_el_pin_del_administrador(): void
+    public function test_el_mesero_abre_el_cajon_con_su_propio_pin(): void
     {
         $this->impresora(['predeterminada' => true]);
+        // El PIN del administrador no sirve: cada quien confirma con el suyo
         $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'pin' => '4321', 'pin_actualizado_at' => now()]);
-        $mesero = $this->actuarComo('mesero', ['nombre' => 'Ana']);
-        $this->assertFalse($mesero->can('caja.abrir_cajon'), 'El mesero no lo trae de entrada');
+        $this->actuarComo('mesero', ['nombre' => 'Ana', 'pin' => '1357', 'pin_actualizado_at' => now()]);
 
         $datos = ['caja_id' => $this->caja->id, 'motivo' => 'Cliente pagó un billete de $20 por otra cosa'];
-        $this->postJson('/api/impresion/cajon', $datos)->assertStatus(403)->assertJsonPath('status', 'SIN_PERMISO');
+        $this->postJson('/api/impresion/cajon', $datos)->assertStatus(422);
+        $this->postJson('/api/impresion/cajon', [...$datos, 'pin' => '4321'])->assertStatus(422)->assertJsonPath('message', 'PIN incorrecto');
         $this->assertCount(0, $this->transporte->enviados);
-        $this->postJson('/api/impresion/cajon', [...$datos, 'autorizacion' => '0000'])->assertStatus(403);
-        $this->postJson('/api/impresion/cajon', [...$datos, 'autorizacion' => '4321'])->assertOk()->assertJsonPath('impreso', true);
+        $this->postJson('/api/impresion/cajon', [...$datos, 'pin' => '1357'])->assertOk()->assertJsonPath('impreso', true);
 
         $registro = \App\Models\Auditoria::where('accion', 'abrir_cajon')->latest('id')->first();
         $this->assertSame('Cliente pagó un billete de $20 por otra cosa', $registro->descripcion);
         $this->assertSame('Ana', $registro->datos_despues['abrio']);
-        $this->assertSame('Eduardo', $registro->datos_despues['autorizado_por']);
         $this->assertSame($this->turno->id, $registro->datos_despues['turno_id']);
     }
 
@@ -569,7 +585,7 @@ class ImpresionTest extends TestCase
         $this->actuarComo('admin');
         $this->turno->update(['estado' => 'cerrado']);
 
-        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'motivo' => 'x'])->assertStatus(422)
+        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'motivo' => 'x', 'pin' => 'secreto123'])->assertStatus(422)
             ->assertJsonPath('message', 'Abre el turno de esta caja antes de abrir el cajón');
     }
 

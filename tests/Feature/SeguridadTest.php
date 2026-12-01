@@ -16,6 +16,7 @@ class SeguridadTest extends TestCase
     const SOLO_SESION = [
         'api/logout', 'api/me', 'api/datos',
         'api/me/pin',                  // cada quien cambia su propio PIN (pide su contraseña actual)
+        'api/me/codigo-seguridad',     // cada quien cambia su propio código de seguridad (pide su contraseña actual)
         'api/me/desbloquear',          // quita el bloqueo de pantalla con su propio PIN
         'api/me/cambiar-usuario',      // tablet bloqueada: el PIN de otro usuario abre su propia sesión
         'api/configuracion/negocio',   // lectura: moneda y datos del ticket (el POST pide permiso)

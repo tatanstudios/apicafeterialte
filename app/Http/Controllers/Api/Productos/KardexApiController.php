@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Productos;
 use App\Http\Controllers\Controller;
 use App\Models\MovimientoInventario;
 use App\Models\Producto;
+use App\Support\HistorialPropio;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,7 +18,8 @@ class KardexApiController extends Controller
         $hasta = $request->filled('hasta') ? Carbon::parse($request->hasta)->endOfDay() : now()->endOfDay();
         $desde = $request->filled('desde') ? Carbon::parse($request->desde)->startOfDay() : $hasta->copy()->subDays(29)->startOfDay();
 
-        return [$desde, $hasta];
+        // El mesero ve como máximo los últimos 7 días (el saldo inicial se calcula antes de esa fecha)
+        return [HistorialPropio::recortarDesde($desde), $hasta];
     }
 
     private function validarFiltros(Request $request, array $extra = [])

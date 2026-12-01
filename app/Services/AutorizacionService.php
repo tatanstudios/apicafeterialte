@@ -39,26 +39,32 @@ class AutorizacionService
         $clave = 'autorizacion:' . $usuario->id;
         if (RateLimiter::tooManyAttempts($clave, self::INTENTOS)) {
             $segundos = RateLimiter::availableIn($clave);
-            throw new AutorizacionRequeridaException($permiso, "Demasiados intentos con PIN incorrecto. Espera {$segundos} segundos", true);
+            throw new AutorizacionRequeridaException($permiso, "Demasiados intentos con código incorrecto. Espera {$segundos} segundos", true);
         }
 
         $autorizador = self::buscar($codigo, $permiso);
         if (!$autorizador) {
             RateLimiter::hit($clave, 60);
-            throw new AutorizacionRequeridaException($permiso, 'PIN o contraseña incorrecto, o esa persona no puede autorizar esto', true);
+            throw new AutorizacionRequeridaException($permiso, 'Código de seguridad incorrecto, o esa persona no puede autorizar esto', true);
         }
 
         RateLimiter::clear($clave);
         return $autorizador;
     }
 
-    /** Quien tiene el permiso y ese PIN (primero) o esa contraseña. */
+    /**
+     * Quien tiene el permiso y ese código. Quien ya creó su código de seguridad autoriza
+     * SOLO con él (no con el PIN de entrar a la app ni con su contraseña); quien todavía
+     * no lo tiene, con su PIN (primero) o su contraseña, como antes.
+     */
     private static function buscar(string $codigo, string $permiso): ?Administrador
     {
         $candidatos = Administrador::where('estado', true)->get()->filter(fn (Administrador $a) => $a->can($permiso));
+        [$conCodigo, $sinCodigo] = $candidatos->partition(fn (Administrador $a) => !empty($a->codigo_seguridad));
 
-        return $candidatos->first(fn (Administrador $a) => $a->pin && Hash::check($codigo, $a->pin))
-            ?? $candidatos->first(fn (Administrador $a) => Hash::check($codigo, $a->password));
+        return $conCodigo->first(fn (Administrador $a) => Hash::check($codigo, $a->codigo_seguridad))
+            ?? $sinCodigo->first(fn (Administrador $a) => $a->pin && Hash::check($codigo, $a->pin))
+            ?? $sinCodigo->first(fn (Administrador $a) => Hash::check($codigo, $a->password));
     }
 
     /** El usuario activo dueño de ese PIN (no se repite entre usuarios), o null. */

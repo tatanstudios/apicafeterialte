@@ -250,12 +250,34 @@ class MesasTest extends TestCase
         $this->assertSame('entregado', OrdenItem::find($item)->estado);
     }
 
+    // En las mesas se cobra después de enviar: lo que quede sin enviar se envía primero
     private function cobrar(int $orden, array $extra, float $monto = 100)
     {
+        if (OrdenItem::where('orden_id', $orden)->where('estado', 'pendiente')->exists()) {
+            $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+        }
+
         return $this->postJson("/api/mesas/ordenes/{$orden}/cobrar", array_merge([
             'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id,
             'pagos' => [['metodo_pago_id' => MetodoPago::where('nombre', 'Efectivo')->value('id'), 'monto' => $monto]],
         ], $extra));
+    }
+
+    public function test_en_la_mesa_no_se_cobra_sin_enviar_y_el_tiempo_corre_desde_el_envio(): void
+    {
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]])->assertOk();
+        $this->getJson("/api/mesas/terminales/{$this->mesa1->id}")->assertJsonPath('orden.enviada_at', null);
+
+        $this->postJson("/api/mesas/ordenes/{$orden}/cobrar", [
+            'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id,
+            'pagos' => [['metodo_pago_id' => MetodoPago::where('nombre', 'Efectivo')->value('id'), 'monto' => 100]],
+        ])->assertStatus(422)->assertJsonPath('message', 'Envía las comandas antes de cobrar: hay productos sin enviar');
+
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+        $this->assertNotNull($this->getJson("/api/mesas/terminales/{$this->mesa1->id}")->json('orden.enviada_at'));
+        $this->cobrar($orden, [], 100)->assertCreated();
     }
 
     public function test_el_catalogo_de_mesas_trae_lo_disponible_y_el_mesero_puede_verlo(): void
@@ -470,7 +492,7 @@ class MesasTest extends TestCase
         $this->assertStringNotContainsString('Pan francés', $tickets['cocina']['texto'] . $tickets['barra']['texto']);
         $this->assertStringContainsString('Mesa: ', $tickets['barra']['texto']);
         $this->assertStringContainsString('Ticket 1', $tickets['barra']['texto']);
-        $this->assertStringContainsString('CANT    DESCRIPCIÓN', $tickets['barra']['texto']);
+        $this->assertStringContainsString('CANT  DESCRIPCIÓN', $tickets['barra']['texto']);
         $this->assertStringNotContainsString('Mesero:', $tickets['barra']['texto']); // igual al formato del negocio
 
         // Si el área tiene su impresora, va a esa
@@ -924,6 +946,7 @@ class MesasTest extends TestCase
         $this->actuarComo('cajero');
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 2]]);
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
 
         $efectivo = MetodoPago::where('nombre', 'Efectivo')->value('id');
         $tarjeta = MetodoPago::where('nombre', 'Tarjeta')->value('id');

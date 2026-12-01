@@ -175,7 +175,11 @@ class ReportesTest extends TestCase
         $this->actuarComo('cajero');
         $this->getJson('/api/panel')->assertOk()
             ->assertJsonPath('panel.ventas.tickets', 2)
-            ->assertJsonMissingPath('panel.mes');
+            ->assertJsonMissingPath('panel.mes')
+            // Lo más vendido hoy va por unidades: 8 panes (10 − 2 devueltos) antes que 1 pastel del mismo valor
+            ->assertJsonPath('panel.top_productos.0.producto', 'Pan francés')
+            ->assertJsonPath('panel.top_productos.0.cantidad', 8)
+            ->assertJsonPath('panel.top_productos.1.producto', 'Pastel');
         $this->getJson('/api/reportes/ventas_diarias')->assertStatus(403);
 
         // El encargado ve reportes pero no exporta

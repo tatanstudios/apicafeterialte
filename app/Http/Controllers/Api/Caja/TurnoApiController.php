@@ -448,7 +448,7 @@ class TurnoApiController extends Controller
         }
 
         $hasta = $request->filled('hasta') ? Carbon::parse($request->hasta)->endOfDay() : now()->endOfDay();
-        $desde = $request->filled('desde') ? Carbon::parse($request->desde)->startOfDay() : $hasta->copy()->subDays(29)->startOfDay();
+        $desde = \App\Support\HistorialPropio::recortarDesde($request->filled('desde') ? Carbon::parse($request->desde)->startOfDay() : $hasta->copy()->subDays(29)->startOfDay());
 
         $consulta = TurnoCaja::with(['caja:id,nombre', 'usuarioApertura:id,nombre', 'usuarioCierre:id,nombre'])
             ->whereBetween('abierto_at', [$desde, $hasta])

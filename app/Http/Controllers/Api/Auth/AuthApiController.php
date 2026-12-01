@@ -31,6 +31,51 @@ class AuthApiController extends Controller
             'caja_nombre' => $user->caja?->nombre,
             'tiene_pin' => !empty($user->pin),
             'pin_actualizado_at' => $user->pin_actualizado_at?->format('Y-m-d H:i'),
+            // Código de seguridad para autorizar en la tablet de otro (solo lo usa quien puede autorizar)
+            'tiene_codigo_seguridad' => !empty($user->codigo_seguridad),
+            'codigo_seguridad_actualizado_at' => $user->codigo_seguridad_actualizado_at?->format('Y-m-d H:i'),
+        ]);
+    }
+
+    /**
+     * PUT /me/codigo-seguridad {password_actual, codigo, codigo_confirmation}: el código con el que
+     * se autoriza en la tablet de otro (anular un gasto, una venta...). Debe ser distinto del PIN
+     * de entrar a la app; desde que existe, ni ese PIN ni la contraseña sirven para autorizar.
+     */
+    public function cambiarCodigoSeguridad(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'password_actual' => 'required|string',
+            'codigo'          => 'required|digits_between:4,8|confirmed',
+        ], [
+            'password_actual.required' => 'Escribe tu contraseña actual',
+            'codigo.required'          => 'Escribe el código de seguridad nuevo',
+            'codigo.digits_between'    => 'El código debe tener de 4 a 8 números',
+            'codigo.confirmed'         => 'La confirmación no coincide con el código',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+
+        $user = $request->user();
+        if (!Hash::check($request->input('password_actual'), $user->password)) {
+            return response()->json(['success' => false, 'message' => 'La contraseña actual no es correcta'], 422);
+        }
+        // Que no se pueda adivinar con el PIN de entrar: el de cualquier usuario (los meseros lo conocen)
+        if (AutorizacionService::pinEnUso($request->input('codigo'), 0)) {
+            return response()->json(['success' => false, 'message' => 'El código de seguridad no puede ser igual a un PIN de entrar a la app, elige otro'], 422);
+        }
+
+        $antes = $user->codigo_seguridad_actualizado_at?->toDateTimeString();
+        $user->forceFill(['codigo_seguridad' => $request->input('codigo'), 'codigo_seguridad_actualizado_at' => now()])->save();
+
+        AuditoriaService::registrar('usuarios', 'cambiar_codigo_seguridad', $user,
+            ['codigo_seguridad_actualizado_at' => $antes], ['codigo_seguridad_actualizado_at' => $user->codigo_seguridad_actualizado_at->toDateTimeString()]);
+
+        return response()->json([
+            'success' => 1,
+            'message' => 'Código de seguridad guardado',
+            'codigo_seguridad_actualizado_at' => $user->codigo_seguridad_actualizado_at->format('Y-m-d H:i'),
         ]);
     }
 

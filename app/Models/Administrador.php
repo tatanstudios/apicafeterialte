@@ -27,12 +27,15 @@ class Administrador extends Authenticatable
         'ultimo_acceso',
         'pin',
         'pin_actualizado_at',
+        'codigo_seguridad',
+        'codigo_seguridad_actualizado_at',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
         'pin',
+        'codigo_seguridad',
     ];
 
     protected $casts = [
@@ -42,6 +45,8 @@ class Administrador extends Authenticatable
         'ultimo_acceso' => 'datetime',
         'pin' => 'hashed',
         'pin_actualizado_at' => 'datetime',
+        'codigo_seguridad' => 'hashed',
+        'codigo_seguridad_actualizado_at' => 'datetime',
     ];
 
     // Caja fija del usuario (ver CajaService::cajaDeUsuario)

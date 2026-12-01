@@ -21,6 +21,7 @@ class Orden extends Model
         'usuario_id',
         'notas',
         'abierta_at',
+        'enviada_at',
         'cerrada_at',
         'cancelada_por',
         'motivo_cancelacion',
@@ -29,6 +30,7 @@ class Orden extends Model
     protected $casts = [
         'comensales' => 'integer',
         'abierta_at' => 'datetime',
+        'enviada_at' => 'datetime', // primera comanda enviada: desde ahí corre el tiempo de la mesa
         'cerrada_at' => 'datetime',
     ];
 

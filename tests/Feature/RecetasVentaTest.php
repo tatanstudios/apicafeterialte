@@ -197,9 +197,9 @@ class RecetasVentaTest extends TestCase
             'tipo_impresion' => 'escpos', 'ancho_caracteres' => 48, 'uso' => 'ambos', 'activo' => true, 'predeterminada' => true]);
         $this->postJson('/api/impresion/ventas/' . $venta->json('venta.id'), ['comandas' => true])->assertOk();
         $comanda = end($transporte->enviados);
-        $this->assertStringContainsString("2       Desayuno\n", $comanda);
-        $this->assertStringContainsString("        * Azúcar extra\n        * Huevo: 3 (lleva 2)\n        * bien cocidos\n", $comanda);
-        $this->assertStringContainsString("        * sin Huevo\n", $comanda);
+        $this->assertStringContainsString("2     Desayuno\n", $comanda);
+        $this->assertStringContainsString("      * Azúcar extra\n      * Huevo: 3 (lleva 2)\n      * bien cocidos\n", $comanda);
+        $this->assertStringContainsString("      * sin Huevo\n", $comanda);
         $this->assertStringNotContainsString('Desayuno (', $comanda);
 
         // Huevos: 2 x 3 + 0 = 6; azúcar del extra: 2 x 10 g; aceite normal: 3 x 2 ml

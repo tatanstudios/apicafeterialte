@@ -21,7 +21,7 @@ class NegocioApiController extends Controller
         ]);
     }
 
-    // GET /configuracion/ticket-cierre (solo admin): qué imprime el ticket de cierre de turno
+    // GET /configuracion/ticket-cierre (configuracion.gestionar): qué imprime el ticket de cierre de turno
     public function ticketCierre()
     {
         return response()->json([
@@ -31,7 +31,7 @@ class NegocioApiController extends Controller
         ]);
     }
 
-    // PUT /configuracion/ticket-cierre (solo admin)
+    // PUT /configuracion/ticket-cierre (configuracion.gestionar)
     public function actualizarTicketCierre(Request $request)
     {
         $claves = array_keys(ConfiguracionNegocio::SECCIONES_CIERRE);

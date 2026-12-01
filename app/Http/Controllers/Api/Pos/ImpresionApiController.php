@@ -9,9 +9,10 @@ use App\Models\TrabajoImpresion;
 use App\Models\TurnoCaja;
 use App\Models\Venta;
 use App\Services\AuditoriaService;
-use App\Services\AutorizacionService;
 use App\Services\ImpresionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 class ImpresionApiController extends Controller
 {
@@ -88,27 +89,46 @@ class ImpresionApiController extends Controller
         return $this->resultado([ImpresionService::imprimirCierre($turno, $request->integer('caja_id') ?: null, $request->user()->id)]);
     }
 
-    // POST /impresion/cajon  {caja_id} — abrir la gaveta sin venta (queda en auditoría)
+    /**
+     * POST /impresion/cajon {caja_id, motivo, pin} — abrir la gaveta sin venta (queda en auditoría).
+     * Quien lo abre confirma con SU PIN de entrar (o su contraseña si aún no tiene PIN);
+     * no hace falta el código del administrador.
+     */
     public function cajon(Request $request)
     {
-        $request->validate(['caja_id' => 'required|integer|exists:cajas,id', 'motivo' => 'required|string|max:200'], [
+        $request->validate([
+            'caja_id' => 'required|integer|exists:cajas,id',
+            'motivo'  => 'required|string|max:200',
+            'pin'     => 'required|string|max:100',
+        ], [
             'motivo.required' => 'Indica por qué se abre el cajón',
+            'pin.required'    => 'Escribe tu PIN para abrir el cajón',
         ]);
         $usuario = $request->user();
         $turno = TurnoCaja::where('caja_id', $request->integer('caja_id'))->where('estado', 'abierto')->first();
         if (!$turno) {
             return response()->json(['success' => false, 'message' => 'Abre el turno de esta caja antes de abrir el cajón'], 422);
         }
-        // Sin el permiso, el mesero escribe el PIN del administrador (queda quién autorizó)
-        $autorizo = AutorizacionService::autorizar($usuario, 'caja.abrir_cajon', 'Abrir el cajón sin una venta necesita autorización');
+
+        // Su propio PIN: confirma que es esa persona la que está en la tablet
+        $clave = 'cajon:' . $usuario->id;
+        if (RateLimiter::tooManyAttempts($clave, 5)) {
+            return response()->json(['success' => false, 'message' => 'Demasiados intentos. Espera ' . RateLimiter::availableIn($clave) . ' segundos.'], 429);
+        }
+        $pin = trim((string) $request->input('pin'));
+        $valido = $usuario->pin ? Hash::check($pin, $usuario->pin) : Hash::check($pin, $usuario->password);
+        if (!$valido) {
+            RateLimiter::hit($clave, 60);
+            return response()->json(['success' => false, 'message' => $usuario->pin ? 'PIN incorrecto' : 'Contraseña incorrecta'], 422);
+        }
+        RateLimiter::clear($clave);
 
         $trabajo = ImpresionService::abrirCajon($request->integer('caja_id'), $usuario->id);
 
         AuditoriaService::registrar('caja', 'abrir_cajon', $trabajo, null, [
-            'caja_id'        => (int) $request->caja_id,
-            'turno_id'       => $turno->id,
-            'abrio'          => $usuario->nombre,
-            'autorizado_por' => $autorizo->id !== $usuario->id ? $autorizo->nombre : null,
+            'caja_id'  => (int) $request->caja_id,
+            'turno_id' => $turno->id,
+            'abrio'    => $usuario->nombre,
         ], trim($request->motivo));
 
         return $this->resultado([$trabajo]);

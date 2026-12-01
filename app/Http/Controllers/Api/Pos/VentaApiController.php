@@ -172,7 +172,7 @@ class VentaApiController extends Controller
         }
 
         // El mesero ve solo lo que vendió él (con «historial.ver_todo», todo)
-        $consulta = HistorialPropio::aplicar(Venta::query());
+        $consulta = HistorialPropio::aplicar(Venta::query(), 'usuario_id', 'fecha_venta');
 
         // Por turno no se filtra por fecha (un turno puede pasar de medianoche);
         // el historial de un cliente sin fechas muestra todas sus compras

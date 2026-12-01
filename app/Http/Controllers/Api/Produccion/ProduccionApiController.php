@@ -242,7 +242,7 @@ class ProduccionApiController extends Controller
         $hasta = $request->filled('hasta') ? $request->hasta : today()->toDateString();
         $desde = $request->filled('desde') ? $request->desde : $hasta;
 
-        $producciones = HistorialPropio::aplicar(Produccion::query())->whereBetween('fecha', [$desde, $hasta])
+        $producciones = HistorialPropio::aplicar(Produccion::query(), 'usuario_id', 'fecha')->whereBetween('fecha', [$desde, $hasta])
             ->when($request->filled('producto_id'), fn ($q) => $q->where('producto_id', $request->producto_id))
             ->when($request->filled('estado'), fn ($q) => $q->where('estado', $request->estado))
             ->orderByDesc('fecha')->orderByDesc('id')->limit(300)->get();
@@ -330,7 +330,7 @@ class ProduccionApiController extends Controller
         $hasta = $request->filled('hasta') ? $request->hasta : today()->toDateString();
         $desde = $request->filled('desde') ? $request->desde : $hasta;
 
-        $mermas = Merma::whereBetween('fecha', [$desde, $hasta])
+        $mermas = HistorialPropio::limitarDias(Merma::query(), 'fecha')->whereBetween('fecha', [$desde, $hasta])
             ->when($request->filled('motivo'), fn ($q) => $q->where('motivo', $request->motivo))
             ->orderByDesc('fecha')->orderByDesc('id')->limit(500)->get();
 
@@ -391,7 +391,7 @@ class ProduccionApiController extends Controller
         }
 
         $hasta = $request->filled('hasta') ? Carbon::parse($request->hasta) : today();
-        $desde = $request->filled('desde') ? Carbon::parse($request->desde) : $hasta->copy()->subDays(6);
+        $desde = HistorialPropio::recortarDesde($request->filled('desde') ? Carbon::parse($request->desde) : $hasta->copy()->subDays(6));
 
         $resumen = ProduccionService::resumen($desde, $hasta);
         $resumen['ingredientes_ocultos'] = !$this->veIngredientes();

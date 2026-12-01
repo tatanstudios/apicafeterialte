@@ -34,7 +34,8 @@ class GastoService
             return $existente;
         }
 
-        $fecha = Carbon::parse($datos['fecha'] ?? today());
+        // Sin «gastos.cambiar_fecha» (los meseros) el gasto siempre queda con la fecha de hoy
+        $fecha = $usuario->can('gastos.cambiar_fecha') ? Carbon::parse($datos['fecha'] ?? today()) : today();
         if ($fecha->gt(today())) {
             throw new NegocioException('La fecha del gasto no puede ser futura');
         }

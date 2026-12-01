@@ -619,6 +619,11 @@ class OrdenService
                 $comandas->push($comanda);
             }
 
+            // El tiempo de la mesa corre desde el primer envío
+            if (!$orden->enviada_at) {
+                $orden->update(['enviada_at' => now()]);
+            }
+
             return $comandas;
         });
     }
@@ -793,6 +798,10 @@ class OrdenService
             }
             if (!empty($datos['item_ids']) && $items->count() !== count(array_unique($datos['item_ids']))) {
                 throw new NegocioException('Alguno de los productos ya se cobró o se canceló');
+            }
+            // En las mesas primero se envían las comandas y después se cobra (los pedidos de mostrador no)
+            if ($orden->terminal?->tipo !== 'caja' && $items->contains(fn (OrdenItem $i) => $i->estado === 'pendiente')) {
+                throw new NegocioException('Envía las comandas antes de cobrar: hay productos sin enviar');
             }
 
             $venta = VentaService::registrar([

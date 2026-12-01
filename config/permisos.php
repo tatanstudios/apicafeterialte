@@ -34,7 +34,6 @@ return [
         'caja.abrir'                => 'Abrir turno de caja',
         'caja.cerrar'               => 'Cerrar turno de caja',
         'caja.movimientos'          => 'Registrar ingresos y egresos de caja',
-        'caja.abrir_cajon'          => 'Abrir el cajón de dinero sin una venta',
         'caja.arqueo'               => 'Realizar arqueos',
         'caja.historial'            => 'Ver historial de cierres',
         'caja.reabrir'              => 'Reabrir turnos cerrados',
@@ -76,6 +75,8 @@ return [
         'gastos.ver'                => 'Ver gastos',
         'gastos.registrar'          => 'Registrar gastos',
         'gastos.categorias'         => 'Crear y editar categorías de gasto',
+        'gastos.cambiar_fecha'      => 'Registrar gastos con una fecha anterior a hoy',
+        'pagos.fuera_de_caja'       => 'Pagar gastos y compras fuera de caja o con otra forma de pago',
 
         // Impresoras
         'impresoras.gestionar'      => 'Configurar impresoras',
@@ -137,7 +138,8 @@ return [
         // anular, devolver, ajustar inventario, reabrir turnos, reportes y configuración
         'mesero' => [
             'dashboard.ver',
-            'pos.vender', 'pos.descuento', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
+            // Sin «pos.descuento»: el mesero no ve ni aplica descuentos (2026-11-30, pedido del cliente)
+            'pos.vender', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
             'caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.arqueo', 'caja.turno_compartido',
             'productos.ver', 'inventario.ver', 'inventario.registrar', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'cuentas_pagar.gestionar',
@@ -169,7 +171,6 @@ return [
         'caja.abrir' => 'Abre su turno de caja con el fondo inicial. Cada empleado vende en su propio turno. Al abrir se ve la lista de compras que dejó el turno anterior.',
         'caja.cerrar' => 'Cierra su turno: cuenta el efectivo (por billetes y monedas o el total) y el sistema calcula el faltante o sobrante, imprime el cierre con las ventas por forma de pago y por empleado, y la lista de lo que hay que comprar. Al cerrar se cierra la sesión.',
         'caja.movimientos' => 'Registra ingresos y egresos de efectivo que no son ventas (por ejemplo, cambio que trae el dueño o dinero que se saca), con su concepto, y los anula con motivo. Afectan el efectivo esperado del cierre.',
-        'caja.abrir_cajon' => 'Abre el cajón de dinero sin hacer una venta (por ejemplo, para cambiar un billete), desde Caja en la web o en la tablet. Siempre pide el motivo y queda en Auditoría quién lo abrió, quién autorizó y en qué turno. Sin el permiso se pide el PIN del administrador. Al cobrar en efectivo el cajón se abre solo; este permiso no afecta eso.',
         'caja.arqueo' => 'Hace arqueos parciales: contar el efectivo a media jornada para ver si cuadra, sin cerrar el turno. También imprime el Corte X.',
         'caja.historial' => 'Ve el historial de turnos cerrados de todos los empleados, con su detalle y diferencias, y los reimprime. Si en Datos del negocio está activo el «cierre ciego», solo quien tiene este permiso ve el efectivo esperado antes de contar; los demás cuentan sin saber cuánto debería haber.',
         'caja.turno_compartido' => 'Para varios meseros con su propia tablet y una sola caja: si otra persona ya abrió el turno, puede vender, cobrar mesas, recibir abonos y registrar gastos o movimientos en ese turno sin abrir el suyo. Todo el dinero cae al turno de quien lo abrió (y en su cierre y arqueo), pero cada venta guarda quién la cobró, y el cierre muestra las ventas por empleado. Sin el permiso, si el turno es de otro solo puede cerrarlo para abrir el propio.',
@@ -207,11 +208,13 @@ return [
         'gastos.ver' => 'Ve la lista de gastos registrados (gas, luz, salarios) con su categoría y origen.',
         'gastos.registrar' => 'Registra gastos, pagados desde la caja del turno (bajan el efectivo esperado) o desde otra cuenta. Para anular un gasto hace falta «Anular ventas» o el PIN de quien lo tenga.',
         'gastos.categorias' => 'Crea y edita las categorías de gasto (Gas, Luz, Salarios...).',
+        'pagos.fuera_de_caja' => 'En gastos, compras de contado y pagos a proveedores puede elegir pagar fuera de caja (banco, tarjeta) y la forma de pago (transferencia, tarjeta...). Sin este permiso siempre se paga con dinero de la caja y en efectivo.',
+        'gastos.cambiar_fecha' => 'Al registrar un gasto puede elegir otro día (ayer o uno anterior). Sin este permiso el gasto siempre queda con la fecha de hoy.',
 
         'impresoras.gestionar' => 'Configura las impresoras térmicas: conexión (desde la tablet, red o USB), tipo (ESC/POS o Star), papel, qué imprime, cajón, y las pruebas de impresión. Ve las impresiones con error para reintentarlas o borrarlas.',
 
         'reportes.ver' => 'Entra a Reportes: ventas por día, hora, empleado y forma de pago, productos más vendidos, utilidad estimada, cierres de caja, compras, gastos, inventario valorizado, kárdex, producción, mermas y cuentas por cobrar y por pagar. Con este permiso el panel de inicio muestra también la utilidad y el resumen del mes.',
-        'historial.ver_todo' => 'En los historiales por fecha (ventas, compras, gastos y producción) ve lo que registraron todos los usuarios. Sin este permiso cada quien ve solo lo que registró él mismo; los totales también son solo de lo suyo.',
+        'historial.ver_todo' => 'En los historiales por fecha (ventas, compras, gastos y producción) ve lo que registraron todos los usuarios, de cualquier fecha. Sin este permiso cada quien ve solo lo que registró él mismo y solo de los últimos 7 días (también en mermas, kárdex y cierres); los totales también son solo de eso.',
         'reportes.exportar' => 'Descarga los reportes en Excel y PDF. Cada descarga queda en Auditoría.',
         'asistente.usar' => 'Abre el Asistente (web y tablet) para preguntar en lenguaje normal sobre ventas, utilidad, mermas, gastos, compras, cierres de caja, inventario y cartera. La IA solo lee los mismos reportes del sistema (no puede cambiar nada) y ve costos y utilidad, por eso conviene darlo solo al dueño. Cada pregunta queda en Auditoría y gasta saldo de OpenAI.',
 

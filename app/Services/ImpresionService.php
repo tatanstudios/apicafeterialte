@@ -548,54 +548,74 @@ class ImpresionService
      */
     public static function comanda(array $items, Impresora $impresora, array $datos = []): EscPos
     {
-        $ancho = $impresora->ancho_caracteres;
+        // Misma letra y tamaño que el ticket de cobro: en la Star a 42 columnas, letra normal
+        $ancho = self::anchoTicket($impresora);
         $doc = new EscPos($ancho);
+        if ($ancho !== (int) $impresora->ancho_caracteres) {
+            $doc->anchoRaster();
+        }
         $negocio = ConfiguracionNegocio::actual();
-        $cCant = 8; // ancho de la columna CANT
+        // Columna CANT como en el ticket de cobro (6), más ancha si alguna cantidad lo pide («1.5 lb»)
+        $textoCantidad = function (array $i): string {
+            $cantidad = rtrim(rtrim(number_format((float) $i['cantidad'], 3, '.', ''), '0'), '.');
+            return $cantidad . (($i['unidad'] ?? null) && $i['unidad'] !== 'u' ? " {$i['unidad']}" : '');
+        };
+        $cCant = 6;
+        foreach ($items as $i) {
+            $cCant = max($cCant, mb_strlen($textoCantidad($i)) + 1);
+        }
+        $cCant = min($cCant, intdiv($ancho, 3));
         $cDesc = $ancho - $cCant;
+        // Renglones que no se salen del papel: las palabras más largas que el renglón se parten
+        $parrafo = function (string $texto, int $columnas) use ($doc) {
+            foreach (self::envolver($texto, $columnas) as $renglon) {
+                $doc->linea($renglon);
+            }
+        };
 
-        // Todo en negrita y doble alto (letra alta y angosta como la del negocio; el ancho de columnas no cambia)
-        $alto = fn () => $doc->negrita()->grande(true, false);
-
+        // Encabezado como el del ticket de cobro: el nombre del negocio en negrita y alto
         $doc->alinear('centro');
         if (!empty($datos['numero'])) {
-            $doc->negrita()->grande(true, false)->linea('#' . $datos['numero']);
+            $doc->negrita()->linea('#' . $datos['numero'])->normal();
         }
-        $doc->negrita()->grande(true, false)->parrafo(mb_strtoupper($negocio->nombre ?? 'Panadería Eduardo'), $ancho);
-        $alto()->linea('Solicitud de producción');
+        $doc->negrita()->grande(true, false);
+        $parrafo(mb_strtoupper($negocio->nombre ?? 'Panadería Eduardo'), $ancho);
+        $doc->normal()->linea('Solicitud de producción');
         // Cada área sale en su propio ticket: el nombre en grande dice a quién le toca
         // (Cocina y Barra pueden imprimir en la misma impresora). Sin área: comanda general.
+        // En doble ancho caben la mitad de letras por renglón.
         if (!empty($datos['area'])) {
-            $doc->avanzar()->negrita()->grande()->linea('** ' . mb_strtoupper($datos['area']) . ' **');
+            $doc->avanzar()->negrita()->grande();
+            $parrafo('** ' . mb_strtoupper($datos['area']) . ' **', intdiv($ancho, 2));
+            $doc->normal();
         }
         if (!empty($datos['cancelado'])) {
-            $doc->avanzar()->negrita()->grande()->linea('** CANCELADO **');
-            $alto()->linea('No preparar lo siguiente');
+            $doc->avanzar()->negrita()->grande();
+            $parrafo('** CANCELADO **', intdiv($ancho, 2));
+            $doc->normal()->negrita()->linea('No preparar lo siguiente')->normal();
         }
 
-        $alto();
         $doc->alinear('izquierda')->avanzar();
         if (!empty($datos['lugar'])) {
-            $doc->parrafo($datos['lugar'], $ancho);
+            $doc->negrita();
+            $parrafo($datos['lugar'], $ancho);
+            $doc->normal();
         }
         foreach ($datos['extra'] ?? [] as $linea) {
-            $doc->parrafo($linea, $ancho);
+            $parrafo($linea, $ancho);
         }
-        $doc->avanzar()->linea(now()->format('d-m-Y'))
-            ->alinear('derecha')->linea(now()->format('H:i'))->alinear('izquierda')
-            ->normal()->separador('=');
-        $alto();
+        $doc->columnas(now()->format('d-m-Y'), now()->format('H:i'))->separador('=');
 
         if (!empty($datos['cuenta'])) {
-            $doc->avanzar()->alinear('centro')->linea($datos['cuenta'])->alinear('izquierda');
+            $doc->alinear('centro')->negrita();
+            $parrafo($datos['cuenta'], $ancho);
+            $doc->normal()->alinear('izquierda');
         }
-        $doc->avanzar()->linea(self::rellenar('CANT', $cCant) . 'DESCRIPCIÓN');
+        $doc->negrita()->linea(self::rellenar('CANT', $cCant) . 'DESCRIPCIÓN')->normal();
 
         foreach ($items as $i) {
-            $cantidad = rtrim(rtrim(number_format((float) $i['cantidad'], 3, '.', ''), '0'), '.');
-            $unidad = $i['unidad'] && $i['unidad'] !== 'u' ? " {$i['unidad']}" : '';
             foreach (self::envolver($i['nombre'], $cDesc) as $n => $texto) {
-                $doc->linea(self::rellenar($n === 0 ? $cantidad . $unidad : '', $cCant) . $texto);
+                $doc->linea(self::rellenar($n === 0 ? $textoCantidad($i) : '', $cCant) . $texto);
             }
             $notas = is_array($i['notas'] ?? null) ? $i['notas'] : array_filter([$i['notas'] ?? null]);
             foreach ($notas as $nota) {
@@ -610,17 +630,27 @@ class ImpresionService
         return $doc;
     }
 
-    // Parte un texto en renglones de $ancho sin cortar palabras (cuenta las tildes como una letra)
+    /**
+     * Parte un texto en renglones de $ancho sin cortar palabras (cuenta las tildes como una
+     * letra). Una palabra más larga que el renglón sigue en el de abajo en vez de salirse
+     * del papel (la impresora la recortaría y no se leería el nombre completo).
+     */
     private static function envolver(string $texto, int $ancho): array
     {
+        $ancho = max($ancho, 1);
         $lineas = [''];
         foreach (preg_split('/\s+/u', trim($texto)) as $palabra) {
-            $actual = end($lineas);
-            $junto = $actual === '' ? $palabra : "{$actual} {$palabra}";
-            if (mb_strlen($junto) <= $ancho || $actual === '') {
-                $lineas[count($lineas) - 1] = $junto;
-            } else {
-                $lineas[] = $palabra;
+            foreach (mb_str_split($palabra, $ancho) ?: [''] as $k => $trozo) {
+                $actual = end($lineas);
+                // Los trozos de una palabra partida siempre van en su propio renglón
+                $junto = $actual === '' ? $trozo : "{$actual} {$trozo}";
+                if ($k === 0 && (mb_strlen($junto) <= $ancho || $actual === '')) {
+                    $lineas[count($lineas) - 1] = $junto;
+                } elseif ($actual === '') {
+                    $lineas[count($lineas) - 1] = $trozo;
+                } else {
+                    $lineas[] = $trozo;
+                }
             }
         }
         return $lineas;

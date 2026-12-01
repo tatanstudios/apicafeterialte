@@ -52,6 +52,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
 
     Route::get('/me', [AuthApiController::class, 'me']);
     Route::put('/me/pin', [AuthApiController::class, 'cambiarPin'])->middleware('throttle:10,1');
+    Route::put('/me/codigo-seguridad', [AuthApiController::class, 'cambiarCodigoSeguridad'])->middleware('throttle:10,1');
     // Sin límite por minuto: solo cuentan los PIN incorrectos (25 seguidos → esperar un minuto)
     Route::post('/me/desbloquear', [AuthApiController::class, 'desbloquear']);
     Route::post('/me/cambiar-usuario', [AuthApiController::class, 'cambiarUsuario']);
@@ -79,8 +80,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/configuracion/negocio', [NegocioApiController::class, 'mostrar']);
     Route::post('/configuracion/negocio', [NegocioApiController::class, 'actualizar'])->middleware('permission:configuracion.gestionar');
 
-    // Qué imprime el ticket de cierre de turno: solo el administrador
-    Route::middleware('role:admin')->group(function () {
+    // Qué imprime el ticket de cierre de turno: quien gestiona la configuración (el administrador)
+    Route::middleware('permission:configuracion.gestionar')->group(function () {
         Route::get('/configuracion/ticket-cierre', [NegocioApiController::class, 'ticketCierre']);
         Route::put('/configuracion/ticket-cierre', [NegocioApiController::class, 'actualizarTicketCierre']);
     });
@@ -260,7 +261,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/impresion/offline', [ImpresionApiController::class, 'offline'])->middleware('permission:pos.vender');
     Route::post('/impresion/pedidos/{pedido}/comandas', [ImpresionApiController::class, 'comandasPedido'])->middleware('permission:pos.precuentas');
     Route::post('/impresion/turnos/{turno}', [ImpresionApiController::class, 'turno'])->middleware('permission:caja.cerrar|caja.historial|caja.arqueo');
-    // caja.abrir_cajon se revisa en el controlador: sin él se pide el PIN de quien lo tenga
+    // Quien abre el cajón confirma con su propio PIN (se revisa en el controlador)
     Route::post('/impresion/cajon', [ImpresionApiController::class, 'cajon'])->middleware('permission:caja.movimientos|pos.vender');
     // La tablet que imprime (servidor en la nube): toma la cola y reporta el resultado
     Route::post('/impresion/cola/tomar', [ImpresionApiController::class, 'tomarCola'])->middleware('permission:pos.vender|pos.precuentas');

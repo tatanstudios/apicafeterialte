@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Gastos;
 
 use App\Support\HistorialPropio;
+use App\Support\PagoEnCaja;
 use App\Http\Controllers\Controller;
 use App\Models\CategoriaGasto;
 use App\Models\Gasto;
@@ -118,7 +119,7 @@ class GastoApiController extends Controller
         $hasta = $request->filled('hasta') ? $request->hasta : today()->toDateString();
         $desde = $request->filled('desde') ? $request->desde : today()->startOfMonth()->toDateString();
 
-        $consulta = HistorialPropio::aplicar(Gasto::query())->whereBetween('fecha', [$desde, $hasta])
+        $consulta = HistorialPropio::aplicar(Gasto::query(), 'usuario_id', 'fecha')->whereBetween('fecha', [$desde, $hasta])
             ->when($request->filled('categoria_id'), fn ($q) => $q->where('categoria_id', $request->categoria_id))
             ->when($request->filled('origen'), fn ($q) => $q->where('origen', $request->origen))
             ->when($request->input('estado') === 'anulados', fn ($q) => $q->where('anulado', true))
@@ -144,7 +145,8 @@ class GastoApiController extends Controller
     // POST /gastos (multipart si trae comprobante)
     public function store(Request $request)
     {
-        $validator = validator($request->all(), [
+        // El mesero paga siempre con dinero de la caja y en efectivo
+        $validator = validator(PagoEnCaja::forzar($request->all()), [
             'uuid'             => 'required|uuid',
             'fecha'            => 'nullable|date',
             'categoria_id'     => 'required|integer',
@@ -212,7 +214,7 @@ class GastoApiController extends Controller
         }
 
         $hasta = $request->filled('hasta') ? Carbon::parse($request->hasta) : today();
-        $desde = $request->filled('desde') ? Carbon::parse($request->desde) : $hasta->copy()->startOfMonth();
+        $desde = HistorialPropio::recortarDesde($request->filled('desde') ? Carbon::parse($request->desde) : $hasta->copy()->startOfMonth());
 
         return response()->json(['success' => 1, 'resumen' => GastoService::resumen($desde, $hasta)]);
     }

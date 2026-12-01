@@ -905,12 +905,15 @@ class ReportesService
                 ->whereBetween('fecha_venta', [$hoy->copy()->startOfDay(), $hoy->copy()->endOfDay()])
                 ->groupBy(DB::raw('HOUR(fecha_venta)'))->selectRaw('HOUR(fecha_venta) as hora, SUM(total) as total')
                 ->orderBy('hora')->get()->map(fn ($r) => ['hora' => (int) $r->hora, 'total' => round((float) $r->total, 2)]),
+            // Lo más vendido hoy (todas las cajas): primero por unidades y, si empatan, por dinero.
+            // Por producto, como el panel: un frappé con extras cuenta como frappé
             'top_productos' => DB::table('ventas_detalle as vd')->join('ventas as v', 'v.id', '=', 'vd.venta_id')
+                ->join('productos as p', 'p.id', '=', 'vd.producto_id')
                 ->where('v.estado', '!=', 'anulada')->whereBetween('v.fecha_venta', [$hoy->copy()->startOfDay(), $hoy->copy()->endOfDay()])
                 ->where('vd.consumo_interno', false)
-                ->groupBy('vd.nombre_producto', 'vd.unidad')
-                ->selectRaw('vd.nombre_producto as producto, vd.unidad, SUM(vd.cantidad - vd.cantidad_devuelta) as cantidad, SUM(vd.subtotal) as total')
-                ->orderByDesc('total')->limit(5)->get()
+                ->groupBy('vd.producto_id', 'p.nombre')
+                ->selectRaw('p.nombre as producto, MAX(vd.unidad) as unidad, SUM(vd.cantidad - vd.cantidad_devuelta) as cantidad, SUM(vd.subtotal) as total')
+                ->orderByDesc('cantidad')->orderByDesc('total')->limit(5)->get()
                 ->map(fn ($r) => ['producto' => $r->producto, 'unidad' => $r->unidad, 'cantidad' => round((float) $r->cantidad, 3), 'total' => round((float) $r->total, 2)]),
             'alertas' => [
                 'stock_bajo'        => DB::table('inventario as i')->join('productos as p', 'p.id', '=', 'i.producto_id')

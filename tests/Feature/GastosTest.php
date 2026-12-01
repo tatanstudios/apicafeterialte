@@ -131,6 +131,28 @@ class GastosTest extends TestCase
         $this->assertEquals(50, CajaService::resumen($this->turno)['efectivo_esperado']);
     }
 
+    public function test_anular_gasto_con_el_codigo_de_seguridad_del_administrador_y_no_con_su_pin(): void
+    {
+        $admin = $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'pin' => '1111']);
+
+        // El admin crea su código: debe ser distinto de cualquier PIN de entrar
+        Sanctum::actingAs($admin, ['*'], 'sanctum');
+        $this->putJson('/api/me/codigo-seguridad', ['password_actual' => 'secreto123', 'codigo' => '1111', 'codigo_confirmation' => '1111'])
+            ->assertStatus(422);
+        $this->putJson('/api/me/codigo-seguridad', ['password_actual' => 'secreto123', 'codigo' => '987654', 'codigo_confirmation' => '987654'])
+            ->assertOk();
+        $this->getJson('/api/me')->assertJsonPath('tiene_codigo_seguridad', true);
+
+        $this->actuarComo('cajero');
+        $id = $this->gasto()->json('gasto.id');
+
+        // Su PIN de entrar y su contraseña ya no autorizan; el código sí
+        $this->postJson("/api/gastos/{$id}/anular", ['motivo' => 'Error', 'autorizacion' => '1111'])->assertStatus(403);
+        $this->postJson("/api/gastos/{$id}/anular", ['motivo' => 'Error', 'autorizacion' => 'secreto123'])->assertStatus(403);
+        $this->postJson("/api/gastos/{$id}/anular", ['motivo' => 'Error', 'autorizacion' => '987654'])->assertOk()
+            ->assertJsonPath('gasto.anulado', true);
+    }
+
     public function test_resumen_por_categoria(): void
     {
         $this->actuarComo('admin');

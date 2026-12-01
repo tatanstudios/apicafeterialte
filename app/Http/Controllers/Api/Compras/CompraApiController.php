@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Compras;
 
 use App\Support\HistorialPropio;
+use App\Support\PagoEnCaja;
 use App\Http\Controllers\Controller;
 use App\Models\Compra;
 use App\Models\CompraDetalle;
@@ -138,7 +139,7 @@ class CompraApiController extends Controller
             return $this->errorValidacion($validator);
         }
 
-        $consulta = HistorialPropio::aplicar(Compra::query())
+        $consulta = HistorialPropio::aplicar(Compra::query(), 'usuario_id', 'fecha')
             ->when($request->filled('desde'), fn ($q) => $q->whereDate('fecha', '>=', $request->desde))
             ->when($request->filled('hasta'), fn ($q) => $q->whereDate('fecha', '<=', $request->hasta))
             ->when($request->filled('proveedor_id'), fn ($q) => $q->where('proveedor_id', $request->proveedor_id))
@@ -171,7 +172,10 @@ class CompraApiController extends Controller
     // POST /compras
     public function store(Request $request)
     {
-        $validator = validator($request->all(), [
+        // El mesero paga las compras de contado siempre con dinero de la caja y en efectivo
+        $entrada = $request->input('condicion') === 'contado' ? PagoEnCaja::forzar($request->all(), 'pago') : $request->all();
+
+        $validator = validator($entrada, [
             'uuid'                     => 'required|uuid',
             'proveedor_id'             => 'required|integer|exists:proveedores,id',
             'orden_compra_id'          => 'nullable|integer',
@@ -311,7 +315,8 @@ class CompraApiController extends Controller
     // POST /cuentas-pagar/proveedores/{proveedor}/pagos
     public function registrarPago(Request $request, Proveedor $proveedor)
     {
-        $validator = validator($request->all(), [
+        // El mesero abona a proveedores siempre con dinero de la caja y en efectivo
+        $validator = validator(PagoEnCaja::forzar($request->all()), [
             'uuid'                          => 'required|uuid',
             'monto'                         => 'required|numeric|gt:0|max:9999999',
             'fecha'                         => 'nullable|date|before_or_equal:today',
