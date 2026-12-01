@@ -150,6 +150,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     // ── IMPRESORAS ────────────────────────────────────────────
     Route::middleware('permission:impresoras.gestionar')->group(function () {
         Route::get('/admin/impresora/index',                    [ConfiguracionApiController::class, 'indexImpresora']);
+        // Dónde imprime cada cosa (cajas y áreas), desde la pantalla de impresoras
+        Route::put('/admin/impresora/asignaciones',             [ConfiguracionApiController::class, 'asignacionesImpresoras']);
         Route::post('/admin/impresora/store',                   [ConfiguracionApiController::class, 'nuevaImpresora']);
         Route::get('/admin/impresora/{impresora}',              [ConfiguracionApiController::class, 'showImpresora']);
         Route::post('/admin/impresora/{impresora}/update',      [ConfiguracionApiController::class, 'updateImpresora']);

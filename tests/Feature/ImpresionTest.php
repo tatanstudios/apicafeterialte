@@ -591,6 +591,34 @@ class ImpresionTest extends TestCase
 
     // ── Configuración ───────────────────────────────────────────
 
+    public function test_donde_imprime_cada_cosa_se_ve_y_se_cambia_desde_impresoras(): void
+    {
+        $vieja = $this->impresora(['alias' => 'Vieja', 'predeterminada' => true]);
+        $nueva = $this->impresora(['alias' => 'Nueva', 'ip_impresora' => '192.168.1.80']);
+        $barra = AreaPreparacion::firstOrCreate(['nombre' => 'Barra']);
+        $this->caja->update(['impresora_id' => $vieja->id]);
+        $this->actuarComo('admin');
+
+        $r = $this->getJson('/api/admin/impresora/index')->assertOk();
+        $this->assertSame($vieja->id, collect($r->json('asignaciones.cajas'))->firstWhere('id', $this->caja->id)['impresora_id']);
+        $this->assertNotNull(collect($r->json('asignaciones.areas'))->firstWhere('id', $barra->id));
+
+        // Tickets y cierres de la caja a la nueva; comandas de Barra a la nueva
+        $this->putJson('/api/admin/impresora/asignaciones', ['cajas' => [$this->caja->id => $nueva->id], 'areas' => [$barra->id => $nueva->id]])->assertOk();
+        $this->assertSame($nueva->id, $this->caja->fresh()->impresora_id);
+        $this->assertSame($nueva->id, $barra->fresh()->impresora_id);
+        $this->assertSame($nueva->id, \App\Services\ImpresionService::impresoraDeTickets($this->caja->id)->id);
+        $this->assertDatabaseHas('auditorias', ['accion' => 'asignaciones']);
+
+        // null = vuelve a la predeterminada
+        $this->putJson('/api/admin/impresora/asignaciones', ['cajas' => [$this->caja->id => null]])->assertOk();
+        $this->assertSame($vieja->id, \App\Services\ImpresionService::impresoraDeTickets($this->caja->id)->id);
+        $this->putJson('/api/admin/impresora/asignaciones', ['areas' => [$barra->id => 9999]])->assertStatus(422);
+
+        $this->actuarComo('cajero');
+        $this->putJson('/api/admin/impresora/asignaciones', ['cajas' => []])->assertForbidden();
+    }
+
     public function test_validaciones_de_impresora_y_una_sola_predeterminada(): void
     {
         $this->actuarComo('admin');

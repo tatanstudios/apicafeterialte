@@ -391,7 +391,55 @@ class ConfiguracionApiController extends Controller
                 'cajas' => ($cajas[$i->id] ?? collect())->pluck('nombre'),
                 'areas' => ($areas[$i->id] ?? collect())->pluck('nombre'),
             ]),
+            // «Dónde imprime cada cosa»: todas las cajas (tickets de cobro y cierres) y todas las
+            // áreas (comandas), con su impresora; sin impresora usan la predeterminada de su tipo
+            'asignaciones' => [
+                'cajas' => Caja::orderBy('nombre')->get(['id', 'nombre', 'impresora_id', 'activo']),
+                'areas' => AreaPreparacion::orderBy('nombre')->get(['id', 'nombre', 'impresora_id']),
+            ],
         ]);
+    }
+
+    /**
+     * PUT /admin/impresora/asignaciones {cajas: {id: impresora_id|null}, areas: {id: impresora_id|null}}
+     * Cambia desde la pantalla de impresoras en qué impresora sale cada cosa: los tickets y cierres
+     * de cada caja y las comandas de cada área. null = la predeterminada.
+     */
+    public function asignacionesImpresoras(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'cajas'   => 'nullable|array',
+            'cajas.*' => 'nullable|integer|exists:impresoras,id',
+            'areas'   => 'nullable|array',
+            'areas.*' => 'nullable|integer|exists:impresoras,id',
+        ], ['cajas.*.exists' => 'Una de las impresoras no existe', 'areas.*.exists' => 'Una de las impresoras no existe']);
+        if ($validator->fails()) {
+            return response()->json(['success' => 0, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+
+        $cambios = [];
+        DB::transaction(function () use ($request, &$cambios) {
+            foreach ((array) $request->input('cajas', []) as $id => $impresora) {
+                $caja = Caja::find($id);
+                if ($caja && $caja->impresora_id !== ($impresora ? (int) $impresora : null)) {
+                    $cambios[] = "{$caja->nombre}: " . ($impresora ? Impresora::find($impresora)?->alias : 'predeterminada');
+                    $caja->update(['impresora_id' => $impresora ?: null]);
+                }
+            }
+            foreach ((array) $request->input('areas', []) as $id => $impresora) {
+                $area = AreaPreparacion::find($id);
+                if ($area && $area->impresora_id !== ($impresora ? (int) $impresora : null)) {
+                    $cambios[] = "Comandas de {$area->nombre}: " . ($impresora ? Impresora::find($impresora)?->alias : 'predeterminada');
+                    $area->update(['impresora_id' => $impresora ?: null]);
+                }
+            }
+        });
+
+        if ($cambios) {
+            AuditoriaService::registrar('impresoras', 'asignaciones', null, null, ['cambios' => $cambios], 'Dónde imprime cada cosa');
+        }
+
+        return response()->json(['success' => 1, 'message' => $cambios ? 'Impresoras asignadas: ' . implode(' · ', $cambios) : 'Sin cambios']);
     }
 
     // POST /admin/impresora/store
