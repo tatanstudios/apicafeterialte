@@ -171,6 +171,18 @@ class InventarioApiController extends Controller
     // POST /inventario/entradas/registrar
     public function registrarEntrada(Request $request)
     {
+        // Sin «inventario.entrada_completa» (el mesero) la entrada lleva solo cantidad y
+        // descripción: va con fecha de hoy y sin costo (no mueve el costo promedio)
+        if (in_array($request->input('tipo'), ['entrada', 'produccion'], true)
+            && !$request->user()->can('inventario.entrada_completa')) {
+            $request->merge([
+                'fecha' => today()->toDateString(),
+                'items' => collect((array) $request->input('items', []))
+                    ->map(fn ($item) => is_array($item) ? array_merge($item, ['costo_unitario' => null]) : $item)
+                    ->all(),
+            ]);
+        }
+
         $validator = validator($request->all(), [
             'fecha'                  => 'required|date|before_or_equal:today',
             'tipo'                   => 'required|in:entrada,salida,ajuste,produccion',

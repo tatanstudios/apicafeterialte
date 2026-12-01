@@ -62,6 +62,32 @@ class InventarioTest extends TestCase
         $this->assertEquals(12, (float) Inventario::where('producto_id', $otro->id)->value('stock_actual'));
     }
 
+    public function test_el_mesero_registra_la_entrada_solo_con_cantidad_y_descripcion(): void
+    {
+        $producto = $this->crearProducto(10);
+
+        // Aunque mande costo y otra fecha, va con fecha de hoy y sin costo
+        $this->actuarComo('mesero');
+        $this->postJson('/api/inventario/entradas/registrar', [
+            'fecha' => now()->subDays(3)->toDateString(), 'tipo' => 'entrada', 'descripcion' => 'Lo trajo don Juan',
+            'items' => [['producto_id' => $producto->id, 'cantidad' => 5, 'costo_unitario' => 99]],
+        ])->assertOk();
+
+        $entrada = \App\Models\EntradaInventario::latest('id')->first();
+        $this->assertSame(now()->toDateString(), $entrada->fecha->toDateString());
+        $this->assertSame('Lo trajo don Juan', $entrada->descripcion);
+        $this->assertEquals(15, (float) Inventario::where('producto_id', $producto->id)->value('stock_actual'));
+        $this->assertEquals(0.05, (float) $producto->fresh()->costo_unitario);
+
+        // Con «inventario.entrada_completa» el costo sí entra al costo promedio
+        $this->actuarComo('encargado_inventario');
+        $this->postJson('/api/inventario/entradas/registrar', [
+            'fecha' => now()->toDateString(), 'tipo' => 'entrada',
+            'items' => [['producto_id' => $producto->id, 'cantidad' => 5, 'costo_unitario' => 0.25]],
+        ])->assertOk();
+        $this->assertNotEquals(0.05, (float) $producto->fresh()->costo_unitario);
+    }
+
     public function test_entrada_aumenta_stock_y_registra_usuario_y_auditoria(): void
     {
         $usuario  = $this->actuarComo('encargado_inventario');

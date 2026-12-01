@@ -40,7 +40,7 @@ abstract class TestCase extends BaseTestCase
         'encargado_inventario' => [
             'dashboard.ver',
             'productos.ver', 'productos.gestionar', 'catalogos.gestionar',
-            'inventario.ver', 'inventario.registrar', 'inventario.salidas', 'inventario.ajustar', 'inventario.kardex',
+            'inventario.ver', 'inventario.registrar', 'inventario.entrada_completa', 'inventario.salidas', 'inventario.ajustar', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'compras.completa',
             'recetas.gestionar', 'produccion.ver', 'produccion.registrar', 'mermas.registrar',
             'reportes.ver',

@@ -47,6 +47,7 @@ return [
         'catalogos.gestionar'       => 'Gestionar categorías y unidades de medida',
         'inventario.ver'            => 'Ver existencias e historial de inventario',
         'inventario.registrar'      => 'Registrar entradas de inventario',
+        'inventario.entrada_completa' => 'Poner costo y fecha en las entradas de inventario',
         'inventario.salidas'        => 'Registrar salidas de inventario',
         'inventario.ajustar'        => 'Realizar ajustes de inventario',
         'inventario.autorizar_baja' => 'Autorizar salidas y ajustes a la baja de insumos de receta',
@@ -189,6 +190,7 @@ return [
 
         'inventario.ver' => 'Ve las existencias de todos los productos, las alertas de stock bajo y los movimientos de inventario.',
         'inventario.registrar' => 'Registra entradas de inventario (lo que llega sin compra: regalo del proveedor, préstamo, inventario inicial) con su motivo y costo, de un producto o de varios a la vez por categoría (por ejemplo, todo el pan). Lo comprado va en Compras.',
+        'inventario.entrada_completa' => 'En las entradas de inventario pone el costo (entra al costo promedio), la fecha y elige los motivos rápidos. Sin este permiso la entrada lleva solo la cantidad y la descripción, con fecha de hoy y sin costo.',
         'inventario.salidas' => 'Registra salidas de inventario (consumo del personal, regalía, uso en el local) con su motivo. Las salidas de insumos de una receta activa piden además el código de seguridad de quien tenga «Autorizar salidas y ajustes a la baja».',
         'inventario.ajustar' => 'Hace ajustes por conteo físico: se escribe lo que se contó y el sistema registra la diferencia (faltante o sobrante) valorada al costo. También cambia el stock mínimo. Los ajustes a la baja de insumos de receta piden el PIN de quien tenga «Autorizar salidas y ajustes a la baja».',
         'inventario.autorizar_baja' => 'Su PIN autoriza las salidas y ajustes a la baja de insumos que se usan en recetas activas (por ejemplo, el aceite, que solo debe bajar con los platos vendidos). Así nadie baja esos insumos a mano sin que quede quién lo autorizó. Queda en Auditoría y en el kárdex.',
