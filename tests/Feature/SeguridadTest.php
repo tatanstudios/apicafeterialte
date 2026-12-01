@@ -113,6 +113,37 @@ class SeguridadTest extends TestCase
         $this->postJson('/api/gastos', [])->assertStatus(403);
     }
 
+    public function test_permisos_extra_para_un_solo_usuario(): void
+    {
+        // A los meseros se les quitan las entradas de inventario; solo Ana las conserva como extra
+        Role::findByName('mesero', 'api')->revokePermissionTo('inventario.registrar');
+        $ana = $this->crearUsuario('mesero', ['nombre' => 'Ana']);
+        $luis = $this->crearUsuario('mesero', ['nombre' => 'Luis']);
+
+        $admin = $this->actuarComo('admin');
+        $lista = collect($this->getJson("/api/admin/usuarios/{$ana->id}/permisos")->assertOk()->json('modulos'))
+            ->flatMap(fn ($m) => $m['permisos'])->keyBy('nombre');
+        $this->assertTrue($lista['inventario.ver']['del_rol']);
+        $this->assertFalse($lista['inventario.registrar']['del_rol']);
+        $this->assertFalse($lista['inventario.registrar']['extra']);
+
+        // Lo que ya da el rol no se guarda como extra; un permiso inventado no se acepta
+        $this->putJson("/api/admin/usuarios/{$ana->id}/permisos", ['permisos' => ['inventario.inventado']])->assertStatus(422);
+        $this->putJson("/api/admin/usuarios/{$ana->id}/permisos", ['permisos' => ['inventario.registrar', 'inventario.ver']])
+            ->assertOk()->assertJsonPath('extra', ['inventario.registrar']);
+        $this->putJson("/api/admin/usuarios/{$admin->id}/permisos", ['permisos' => []])->assertStatus(422);
+        $this->assertDatabaseHas('auditorias', ['accion' => 'permisos_extra']);
+
+        // Ana puede (y lo ve en /me); Luis, del mismo rol, no
+        $this->assertTrue($ana->fresh()->can('inventario.registrar'));
+        $this->assertFalse($luis->fresh()->can('inventario.registrar'));
+        \Laravel\Sanctum\Sanctum::actingAs($ana->fresh(), ['*'], 'sanctum');
+        $this->assertContains('inventario.registrar', $this->getJson('/api/me')->json('permissions'));
+
+        // Un mesero no puede darse permisos
+        $this->getJson("/api/admin/usuarios/{$ana->id}/permisos")->assertStatus(403);
+    }
+
     public function test_matriz_valida_y_protege_al_admin(): void
     {
         $this->actuarComo('admin');

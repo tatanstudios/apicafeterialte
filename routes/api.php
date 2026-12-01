@@ -105,6 +105,9 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::get('/admin/roles/permisos-todos/tabla', [RolesApiController::class,'tablaTodosPermisos']);
         Route::get('/admin/roles/{id}/matriz', [RolesApiController::class, 'matrizPermisos'])->whereNumber('id');
         Route::put('/admin/roles/{id}/permisos', [RolesApiController::class, 'guardarMatriz'])->whereNumber('id');
+        // Permisos extra de una sola persona (además de los de su rol)
+        Route::get('/admin/usuarios/{usuario}/permisos', [RolesApiController::class, 'permisosUsuario'])->whereNumber('usuario');
+        Route::put('/admin/usuarios/{usuario}/permisos', [RolesApiController::class, 'guardarPermisosUsuario'])->whereNumber('usuario');
         Route::post('/admin/permisos/extra-borrar', [RolesApiController::class, 'borrarPermisoGlobal']);
         Route::post('/admin/permisos/extra-nuevo', [RolesApiController::class, 'nuevoPermisoExtra']);
     });

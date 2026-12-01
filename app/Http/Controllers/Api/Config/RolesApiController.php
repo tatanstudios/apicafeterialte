@@ -14,6 +14,7 @@ use Spatie\Permission\Exceptions\RoleDoesNotExist;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use App\Services\AuditoriaService;
 
 class RolesApiController extends Controller
@@ -390,6 +391,80 @@ class RolesApiController extends Controller
         ]);
     }
 
+    /**
+     * GET /admin/usuarios/{usuario}/permisos: la misma lista de permisos que la matriz de roles,
+     * marcando cuáles ya le da su rol (no se tocan aquí) y cuáles tiene de más, solo esa persona.
+     * Sirve para darle a UN mesero algo que los demás meseros no tienen (p. ej. entradas de inventario).
+     */
+    public function permisosUsuario(Administrador $usuario)
+    {
+        $catalogo = config('permisos.permisos');
+        $ayuda = config('permisos.ayuda', []);
+        $modulos = config('permisos.modulos');
+        $esAdmin = $usuario->hasRole('admin');
+        $delRol = $usuario->getPermissionsViaRoles()->pluck('name')->flip();
+        $extra = $usuario->getDirectPermissions()->pluck('name')->flip();
+
+        $grupos = [];
+        // Solo los permisos del catálogo (sin los de manuales ni los creados a mano)
+        foreach (Permission::where('guard_name', 'api')->whereIn('name', array_keys($catalogo))->orderBy('name')->get() as $permiso) {
+            $prefijo = explode('.', $permiso->name)[0];
+            $grupos[$modulos[$prefijo] ?? ucfirst($prefijo)][] = [
+                'nombre'      => $permiso->name,
+                'descripcion' => $catalogo[$permiso->name],
+                'ayuda'       => $ayuda[$permiso->name] ?? null,
+                'del_rol'     => $esAdmin || $delRol->has($permiso->name),
+                'extra'       => $extra->has($permiso->name),
+            ];
+        }
+        $orden = array_flip(array_values($modulos));
+        uksort($grupos, fn ($a, $b) => ($orden[$a] ?? 999) <=> ($orden[$b] ?? 999));
+
+        return response()->json([
+            'success' => 1,
+            'usuario' => ['id' => $usuario->id, 'nombre' => $usuario->nombre, 'rol' => $usuario->getRoleNames()->first(), 'es_admin' => $esAdmin],
+            'modulos' => collect($grupos)->map(fn ($permisos, $modulo) => ['modulo' => $modulo, 'permisos' => $permisos])->values(),
+        ]);
+    }
+
+    // PUT /admin/usuarios/{usuario}/permisos {permisos: [...]}: los permisos extra de esa persona
+    public function guardarPermisosUsuario(Request $request, Administrador $usuario)
+    {
+        if ($usuario->hasRole('admin')) {
+            return response()->json(['success' => 0, 'message' => 'El administrador tiene acceso total: no lleva permisos extra'], 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'permisos'   => 'present|array',
+            'permisos.*' => ['string', Rule::in(array_keys(config('permisos.permisos')))],
+        ], ['permisos.*.in' => 'Uno de los permisos no existe']);
+        if ($validator->fails()) {
+            return response()->json(['success' => 0, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+
+        // Lo que ya da el rol no se guarda como extra (si luego se lo quitan al rol, esta persona también lo pierde)
+        $delRol = $usuario->getPermissionsViaRoles()->pluck('name');
+        $nuevos = collect($request->permisos)->unique()->diff($delRol)->values();
+        $antes = $usuario->getDirectPermissions()->pluck('name')->sort()->values()->all();
+
+        $usuario->syncPermissions($nuevos->all());
+        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        $despues = $usuario->fresh()->getDirectPermissions()->pluck('name')->sort()->values()->all();
+
+        AuditoriaService::registrar('usuarios', 'permisos_extra', $usuario,
+            ['quitados' => array_values(array_diff($antes, $despues))],
+            ['agregados' => array_values(array_diff($despues, $antes))],
+            "Permisos extra de {$usuario->nombre}");
+
+        return response()->json([
+            'success' => 1,
+            'message' => count($despues)
+                ? "{$usuario->nombre} tiene " . count($despues) . ' permiso(s) extra además de su rol'
+                : "{$usuario->nombre} queda solo con los permisos de su rol",
+            'extra'   => $despues,
+        ]);
+    }
+
     public function tablaUsuarios(){
         $usuarios = Administrador::with('caja:id,nombre')->orderBy('id', 'ASC')
             ->get()
@@ -403,6 +478,8 @@ class RolesApiController extends Controller
                     'caja' => $u->caja?->nombre,
                     'ultimo_acceso' => $u->ultimo_acceso?->format('Y-m-d H:i'),
                     'pin_actualizado_at' => $u->pin_actualizado_at?->format('Y-m-d H:i'),
+                    // Permisos que tiene solo esta persona, además de los de su rol
+                    'permisos_extra' => $u->getDirectPermissions()->pluck('name')->values(),
                 ];
             });
 
