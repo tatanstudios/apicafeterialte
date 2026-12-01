@@ -65,8 +65,16 @@ class ManualesTest extends TestCase
         $this->assertSame(0, \Spatie\Permission\Models\Permission::whereIn('name', ['admin.sidebar.roles.y.permisos', 'editor.sidebar.dashboard'])->count());
     }
 
-    public function test_el_mesero_ve_de_entrada_los_manuales_de_sus_modulos(): void
+    public function test_de_entrada_el_mesero_no_ve_manuales(): void
     {
+        // El cliente pidió que la sección Manuales sea solo del administrador
+        $this->actuarComo('mesero');
+        $this->getJson('/api/manuales')->assertForbidden();
+    }
+
+    public function test_si_se_le_da_la_seccion_el_mesero_ve_los_manuales_de_sus_modulos(): void
+    {
+        \Spatie\Permission\Models\Role::findByName('mesero', 'api')->givePermissionTo('manuales.ver');
         $this->actuarComo('mesero');
         $ids = $this->idsVisibles();
 
@@ -80,6 +88,7 @@ class ManualesTest extends TestCase
     {
         $this->actuarComo('admin');
         $mesero = \Spatie\Permission\Models\Role::findByName('mesero', 'api');
+        $mesero->givePermissionTo('manuales.ver'); // la sección se le da aparte (de entrada no la ve)
 
         $r = $this->getJson('/api/manuales/permisos')->assertOk();
         $this->assertContains('mesero', collect($r->json('roles'))->pluck('nombre'));

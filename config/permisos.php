@@ -147,7 +147,7 @@ return [
             'produccion.ver', 'produccion.registrar', 'mermas.registrar',
             'clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar', 'pedidos.gestionar',
             'gastos.ver', 'gastos.registrar',
-            'manuales.ver',
+            // Sin «manuales.ver»: los manuales solo los ve el administrador (2026-11-30, pedido del cliente)
         ],
     ],
 

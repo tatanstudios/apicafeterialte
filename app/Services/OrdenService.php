@@ -852,6 +852,12 @@ class OrdenService
     {
         $porCobrar = OrdenItem::where('orden_id', $orden->id)->whereNull('venta_id')->where('estado', '!=', 'cancelado')->get();
 
+        // En las mesas no se libera con productos sin enviar: primero se envían las comandas
+        // (o se quitan los que no van). Los pedidos de mostrador no aplican: se envían al crearlos
+        if ($orden->terminal?->tipo !== 'caja' && $porCobrar->contains(fn (OrdenItem $i) => $i->estado === 'pendiente')) {
+            throw new NegocioException('Envía las comandas antes de liberar la mesa: hay productos sin enviar');
+        }
+
         $autorizador = null;
         if ($porCobrar->isNotEmpty()) {
             if (!$motivo) {

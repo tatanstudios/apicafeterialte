@@ -653,6 +653,11 @@ class MesasTest extends TestCase
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]]);
 
+        // Con productos sin enviar no se libera, ni con motivo: primero se envían las comandas
+        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar", ['motivo' => 'Se fueron sin consumir'])->assertStatus(422)
+            ->assertJsonPath('message', 'Envía las comandas antes de liberar la mesa: hay productos sin enviar');
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+
         $this->postJson("/api/mesas/ordenes/{$orden}/cerrar")->assertStatus(422);
         $this->postJson("/api/mesas/ordenes/{$orden}/cerrar", ['motivo' => 'Se fueron sin consumir'])->assertStatus(403);
         Sanctum::actingAs($admin, ['*'], 'sanctum');
