@@ -583,10 +583,10 @@ class ImpresionService
         $doc->normal()->linea('Solicitud de producción');
         // Cada área sale en su propio ticket: el nombre en grande dice a quién le toca
         // (Cocina y Barra pueden imprimir en la misma impresora). Sin área: comanda general.
-        // En doble ancho caben la mitad de letras por renglón.
+        // Solo doble alto (no doble ancho): se distingue sin ocupar tanto, como el nombre del negocio
         if (!empty($datos['area'])) {
-            $doc->avanzar()->negrita()->grande();
-            $parrafo('** ' . mb_strtoupper($datos['area']) . ' **', intdiv($ancho, 2));
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** ' . mb_strtoupper($datos['area']) . ' **', $ancho);
             $doc->normal();
         }
         if (!empty($datos['cancelado'])) {
