@@ -175,13 +175,20 @@ class CompraApiController extends Controller
     // POST /compras
     public function store(Request $request)
     {
-        // El mesero paga las compras de contado siempre con dinero de la caja y en efectivo
-        $entrada = $request->input('condicion') === 'contado' ? PagoEnCaja::forzar($request->all(), 'pago') : $request->all();
-        // Sin «compras.completa» (el mesero): fecha de hoy, Crédito fiscal y solo productos del listado
+        // Sin «compras.completa» (el mesero): de contado, fecha de hoy, Crédito fiscal y solo
+        // productos del listado
         $completa = $request->user()->can('compras.completa');
+        $entrada = $request->all();
         if (!$completa) {
+            $entrada['condicion'] = 'contado';
             $entrada['fecha'] = today()->toDateString();
             $entrada['tipo_documento'] = 'ccf';
+            $entrada['fecha_vencimiento'] = null;
+            $entrada['pago'] = ($entrada['pago'] ?? null) ?: ['origen' => 'caja'];
+        }
+        // El mesero paga las compras de contado siempre con dinero de la caja y en efectivo
+        if (($entrada['condicion'] ?? null) === 'contado') {
+            $entrada = PagoEnCaja::forzar($entrada, 'pago');
         }
 
         $validator = validator($entrada, [

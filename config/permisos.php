@@ -56,7 +56,7 @@ return [
         'proveedores.gestionar'     => 'Gestionar proveedores',
         'compras.ver'               => 'Ver compras y órdenes de compra',
         'compras.gestionar'         => 'Registrar órdenes de compra y recepciones',
-        'compras.completa'          => 'Comprar cualquier producto, con cualquier fecha y documento',
+        'compras.completa'          => 'Comprar cualquier producto, al crédito, con cualquier fecha y documento',
         'compras.listado'           => 'Manejar el listado de productos que se pueden comprar',
         'cuentas_pagar.gestionar'   => 'Registrar pagos a proveedores',
 
@@ -195,7 +195,7 @@ return [
         'proveedores.gestionar' => 'Crea y edita proveedores (NIT, NRC, contacto, días de crédito) y ve su estado de cuenta.',
         'compras.ver' => 'Ve las compras y órdenes de compra registradas, con su detalle y su PDF.',
         'compras.gestionar' => 'Crea órdenes de compra y registra las compras recibidas: suben el inventario y actualizan el costo promedio. Las compras a crédito generan la cuenta por pagar. También anula compras con motivo.',
-        'compras.completa' => 'Al registrar una compra elige la fecha, el tipo de documento y cualquier producto. Sin este permiso la compra queda con fecha de hoy, como Crédito fiscal, y solo puede llevar productos del listado de compras.',
+        'compras.completa' => 'Al registrar una compra elige contado o crédito, la fecha, el tipo de documento y cualquier producto. Sin este permiso la compra es de contado (sale de la caja), con fecha de hoy, como Crédito fiscal, y solo puede llevar productos del listado de compras.',
         'compras.listado' => 'Ve el botón «Listado» en Compras y elige qué productos pueden comprar quienes no tienen «Comprar cualquier producto» (los meseros).',
         'cuentas_pagar.gestionar' => 'Registra pagos a proveedores (de caja o de otra cuenta) y notas de crédito, y los anula con motivo. Ve lo que se debe a cada proveedor y lo vencido.',
 

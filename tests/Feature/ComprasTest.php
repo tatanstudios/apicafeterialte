@@ -443,6 +443,11 @@ class ComprasTest extends TestCase
         $this->assertSame(today()->toDateString(), $compra->fecha->toDateString());
         $this->assertSame('ccf', $compra->tipo_documento);
 
+        // Aunque pida crédito, la compra del mesero es de contado y sale de la caja
+        $this->comprar(['numero_documento' => '777', 'pago' => $pago, 'fecha_vencimiento' => today()->addDays(30)->toDateString()])
+            ->assertCreated()->assertJsonPath('compra.condicion', 'contado')->assertJsonPath('compra.saldo', 0)
+            ->assertJsonPath('compra.pagos.0.origen', 'caja');
+
         $this->comprar([
             'condicion' => 'contado', 'pago' => $pago, 'numero_documento' => '999',
             'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 2, 'costo_unitario' => 1]],
