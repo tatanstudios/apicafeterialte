@@ -258,6 +258,12 @@ class ProduccionApiController extends Controller
     // POST /produccion
     public function store(Request $request)
     {
+        // Sin «produccion.completa» (el mesero) solo escribe lo planificado y lo producido:
+        // va con fecha de hoy y se descuenta exactamente lo de la receta
+        if (!$request->user()->can('produccion.completa')) {
+            $request->merge(['fecha' => today()->toDateString(), 'consumos' => null]);
+        }
+
         $validator = validator($request->all(), [
             'uuid'                   => 'required|uuid',
             'receta_id'              => 'required|integer',
