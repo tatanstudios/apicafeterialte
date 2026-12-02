@@ -181,6 +181,30 @@ class ProduccionTest extends TestCase
         $this->assertEquals(248, $this->stock($this->pan));
     }
 
+    public function test_el_mesero_anula_produccion_solo_con_el_codigo_del_administrador(): void
+    {
+        $this->actuarComo('admin', ['nombre' => 'Eduardo', 'pin' => '4321', 'pin_actualizado_at' => now()]);
+        $receta = $this->crearReceta()->json('receta.id');
+
+        $mesero = $this->actuarComo('mesero');
+        $this->assertFalse($mesero->can('produccion.anular'));
+        $id = $this->producir($receta)->assertCreated()->json('produccion.id');
+
+        // Sin código: pide autorización y no cambia nada
+        $this->postJson("/api/produccion/{$id}/anular", ['motivo' => 'Se registró dos veces'])
+            ->assertStatus(403)->assertJsonPath('status', 'SIN_PERMISO');
+        $this->postJson("/api/produccion/{$id}/anular", ['motivo' => 'Se registró dos veces', 'autorizacion' => '0000'])
+            ->assertStatus(403)->assertJsonPath('invalido', true);
+        $this->assertEquals(79, $this->stock($this->harina));
+
+        // Con el PIN del administrador se anula y queda quién autorizó
+        $this->postJson("/api/produccion/{$id}/anular", ['motivo' => 'Se registró dos veces', 'autorizacion' => '4321'])
+            ->assertOk()->assertJsonPath('produccion.estado', 'anulada');
+        $this->assertEquals(100, $this->stock($this->harina));
+        $this->assertDatabaseHas('auditorias', ['modulo' => 'produccion', 'accion' => 'anular_produccion', 'usuario_id' => $mesero->id]);
+        $this->assertSame('Eduardo', \App\Models\Auditoria::where('accion', 'anular_produccion')->first()->datos_despues['autorizado_por']);
+    }
+
     public function test_sin_insumos_suficientes_no_se_produce_nada(): void
     {
         ConfiguracionNegocio::actual()->update(['permitir_stock_negativo' => false]);

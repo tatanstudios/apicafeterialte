@@ -438,7 +438,10 @@ class ProduccionService
      */
     public static function anularProduccion(Produccion $produccion, string $motivo, Administrador $usuario): Produccion
     {
-        return DB::transaction(function () use ($produccion, $motivo, $usuario) {
+        // Sin «produccion.anular» (el mesero) la anula con el código de seguridad del administrador
+        $autorizador = AutorizacionService::autorizar($usuario, 'produccion.anular', 'Anular una producción necesita autorización del administrador');
+
+        return DB::transaction(function () use ($produccion, $motivo, $usuario, $autorizador) {
             $produccion = Produccion::whereKey($produccion->id)->lockForUpdate()->first();
             if ($produccion->estado === 'anulada') {
                 throw new NegocioException('La producción ya está anulada');
@@ -470,7 +473,7 @@ class ProduccionService
             ]);
 
             AuditoriaService::registrar('produccion', 'anular_produccion', $produccion,
-                ['estado' => 'registrada'], ['estado' => 'anulada'], $motivo);
+                ['estado' => 'registrada'], ['estado' => 'anulada', 'autorizado_por' => $autorizador->nombre], $motivo);
 
             return $produccion;
         });

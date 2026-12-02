@@ -42,7 +42,7 @@ abstract class TestCase extends BaseTestCase
             'productos.ver', 'productos.gestionar', 'catalogos.gestionar',
             'inventario.ver', 'inventario.registrar', 'inventario.entrada_completa', 'inventario.salidas', 'inventario.ajustar', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'compras.completa',
-            'recetas.gestionar', 'produccion.ver', 'produccion.registrar', 'produccion.completa', 'produccion.cantidades', 'mermas.registrar',
+            'recetas.gestionar', 'produccion.ver', 'produccion.registrar', 'produccion.completa', 'produccion.cantidades', 'produccion.anular', 'mermas.registrar',
             'reportes.ver',
             'manuales.ver',
         ],
