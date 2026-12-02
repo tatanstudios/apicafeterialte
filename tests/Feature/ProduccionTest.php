@@ -157,26 +157,28 @@ class ProduccionTest extends TestCase
         $this->assertEquals(77, $this->stock($this->harina));
     }
 
-    public function test_el_mesero_produce_solo_con_planificado_y_producido_y_fecha_de_hoy(): void
+    public function test_el_mesero_produce_una_tanda_de_la_receta_con_fecha_de_hoy(): void
     {
         $this->actuarComo('admin');
         $receta = $this->crearReceta()->json('receta.id');
 
-        // Aunque mande otra fecha y otro consumo, va con fecha de hoy y lo de la receta
+        // Aunque mande otra fecha, otras cantidades y otro consumo: hoy, una tanda y lo de la receta
         $mesero = $this->actuarComo('mesero');
-        $this->assertFalse($mesero->can('produccion.completa'));
+        $this->assertFalse($mesero->can('produccion.completa') || $mesero->can('produccion.cantidades'));
         $this->producir($receta, [
             'fecha' => now()->subDays(2)->toDateString(), 'cantidad_planificada' => 50, 'cantidad_producida' => 48,
             'consumos' => [['producto_id' => $this->harina->id, 'cantidad_real' => 40]],
         ])->assertCreated()
             ->assertJsonPath('produccion.fecha', now()->toDateString());
-        $this->assertEquals(89.5, $this->stock($this->harina)); // 100 - 10.5 lb (media tanda)
-        $this->assertEquals(148, $this->stock($this->pan));
+        $this->assertEquals(79, $this->stock($this->harina)); // 100 - 21 lb (una tanda)
+        $this->assertEquals(200, $this->stock($this->pan));
 
-        // Con «produccion.completa» sí elige la fecha
+        // Con «produccion.completa» y «produccion.cantidades» elige la fecha y las cantidades
         $this->actuarComo('encargado_inventario');
-        $this->producir($receta, ['fecha' => now()->subDay()->toDateString()])
+        $this->producir($receta, ['fecha' => now()->subDay()->toDateString(), 'cantidad_planificada' => 50, 'cantidad_producida' => 48])
             ->assertCreated()->assertJsonPath('produccion.fecha', now()->subDay()->toDateString());
+        $this->assertEquals(68.5, $this->stock($this->harina)); // 79 - 10.5 lb (media tanda)
+        $this->assertEquals(248, $this->stock($this->pan));
     }
 
     public function test_sin_insumos_suficientes_no_se_produce_nada(): void

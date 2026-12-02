@@ -263,6 +263,14 @@ class ProduccionApiController extends Controller
         if (!$request->user()->can('produccion.completa')) {
             $request->merge(['fecha' => today()->toDateString(), 'consumos' => null]);
         }
+        // Sin «produccion.cantidades» (el mesero) no cambia lo planificado ni lo producido:
+        // registra una tanda, lo que rinde la receta
+        if (!$request->user()->can('produccion.cantidades')) {
+            $rendimiento = Receta::whereKey((int) $request->input('receta_id'))->value('rendimiento');
+            if ($rendimiento !== null) {
+                $request->merge(['cantidad_planificada' => (float) $rendimiento, 'cantidad_producida' => (float) $rendimiento]);
+            }
+        }
 
         $validator = validator($request->all(), [
             'uuid'                   => 'required|uuid',
