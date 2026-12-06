@@ -189,7 +189,7 @@ return [
         'caja.reabrir' => 'Reabre un turno ya cerrado (por ejemplo, si se contó mal) con un motivo obligatorio que queda en Auditoría. No se puede si la caja ya tiene otro turno abierto.',
 
         'productos.ver' => 'Ve el catálogo de productos con su clase, precio, costo y existencia, y lo busca por nombre o código de barras. Solo consulta: no puede crear ni editar.',
-        'productos.gestionar' => 'Crea y edita productos: nombre, clase (producto terminado, materia prima, reventa, empaque), si se vende, si lleva inventario, unidad, categorías, foto, color en el POS y stock mínimo. Al crear fija el precio inicial; para cambiarlo después necesita «Cambiar precios y costos».',
+        'productos.gestionar' => 'Crea y edita productos: nombre, clase (producto terminado, materia prima, reventa, empaque), si se vende, si lleva inventario, unidad, categorías, foto, color en el POS y stock mínimo. También arma los extras (modificadores) de cada producto, como Tipo de leche o Salsa. Al crear fija el precio inicial; para cambiarlo después necesita «Cambiar precios y costos».',
         'productos.precios' => 'Cambia el precio de venta y el costo de un producto que ya existe. Cada cambio queda en Auditoría con el precio de antes y el de después. Sin este permiso esos campos salen bloqueados en el formulario.',
         'catalogos.gestionar' => 'Crea y edita las categorías de productos y las unidades de medida (con su conversión, por ejemplo 1 lb = 453.6 g).',
 

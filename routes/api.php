@@ -393,6 +393,15 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::post('/mesas/comandas/{comanda}/anular', [MesaApiController::class, 'anularComanda']);
     });
 
+    // Los extras de un producto (Tipo de leche, Salsa...) son solo de ese producto: los edita
+    // también quien crea y edita productos, sin darle la configuración del salón
+    Route::middleware('permission:mesas.configurar|productos.gestionar')->group(function () {
+        Route::get('/mesas/config/modificadores', [ConfigMesasApiController::class, 'grupos']);
+        Route::get('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'modificadoresProducto'])->whereNumber('id');
+        Route::put('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'guardarModificadoresProducto'])->whereNumber('id');
+        Route::delete('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'quitarModificadoresProducto'])->whereNumber('id');
+    });
+
     Route::middleware('permission:mesas.configurar')->group(function () {
         Route::get('/mesas/config/terminales', [ConfigMesasApiController::class, 'terminales']);
         Route::post('/mesas/config/terminales', [ConfigMesasApiController::class, 'guardarTerminal']);
@@ -404,12 +413,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::put('/mesas/config/areas/{id}', [ConfigMesasApiController::class, 'actualizarArea'])->whereNumber('id');
         Route::delete('/mesas/config/areas/{id}', [ConfigMesasApiController::class, 'borrarArea'])->whereNumber('id');
         Route::put('/mesas/config/categorias', [ConfigMesasApiController::class, 'asignarCategorias']);
-        Route::get('/mesas/config/modificadores', [ConfigMesasApiController::class, 'grupos']);
         Route::post('/mesas/config/modificadores', [ConfigMesasApiController::class, 'guardarGrupo']);
         Route::put('/mesas/config/modificadores/{id}', [ConfigMesasApiController::class, 'actualizarGrupo'])->whereNumber('id');
-        Route::get('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'modificadoresProducto'])->whereNumber('id');
-        Route::put('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'guardarModificadoresProducto'])->whereNumber('id');
-        Route::delete('/mesas/config/productos/{id}/modificadores', [ConfigMesasApiController::class, 'quitarModificadoresProducto'])->whereNumber('id');
     });
 
     // ── ASISTENTE (OpenAI, solo lectura por herramientas) ─────

@@ -292,6 +292,29 @@ class RecetasVentaTest extends TestCase
         $this->assertSame([1, 2], [$grupo->fresh()->minimo, $grupo->fresh()->maximo]);
     }
 
+    public function test_quien_edita_productos_arma_sus_extras_sin_configurar_el_salon(): void
+    {
+        $this->actuarComo('admin');
+        $chocolate = $this->plato('Chocolate caliente', 1.75);
+        $url = "/api/mesas/config/productos/{$chocolate->id}/modificadores";
+        $bloques = [['nombre' => 'Tipo de leche', 'minimo' => 1, 'maximo' => 1, 'opciones' => [['nombre' => 'Entera'], ['nombre' => 'Almendra', 'precio' => 0.5]]]];
+
+        // Un mesero sin «Crear y editar productos» no los toca
+        $this->actuarComo('mesero')->revokePermissionTo('productos.gestionar');
+        $this->getJson($url)->assertForbidden();
+        $this->putJson($url, ['bloques' => $bloques])->assertForbidden();
+
+        // Con «Crear y editar productos» como permiso extra arma los extras del producto...
+        $this->actuarComo('mesero')->givePermissionTo('productos.gestionar');
+        $this->getJson('/api/mesas/config/modificadores')->assertOk();
+        $this->putJson($url, ['bloques' => $bloques])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('conjunto.bloques.0.nombre', 'Tipo de leche');
+        $this->deleteJson($url)->assertOk();
+        // ...pero no configura mesas ni áreas
+        $this->getJson('/api/mesas/config/terminales')->assertForbidden();
+        $this->getJson('/api/mesas/config/areas')->assertForbidden();
+    }
+
     public function test_cada_producto_tiene_sus_propios_modificadores_en_bloques(): void
     {
         $this->actuarComo('admin');
