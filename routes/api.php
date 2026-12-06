@@ -236,6 +236,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::post('/caja/turnos/{turno}/cerrar', [TurnoApiController::class, 'cerrar'])->middleware('permission:caja.cerrar');
     Route::post('/caja/turnos/{turno}/reabrir', [TurnoApiController::class, 'reabrir'])->middleware('permission:caja.reabrir');
     Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial');
+    // Monitor de cajas: cómo va el dinero de todas las cajas en vivo (quien supervisa cierres)
+    Route::get('/caja/monitor', [TurnoApiController::class, 'monitor'])->middleware('permission:caja.historial');
     // El detalle valida en el controlador: historial, o el turno es del usuario
     Route::get('/caja/turnos/{turno}', [TurnoApiController::class, 'mostrar'])
         ->middleware('permission:caja.historial|caja.abrir|caja.cerrar');
@@ -243,6 +245,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     // ── PUNTO DE VENTA ────────────────────────────────────────
     Route::middleware('permission:pos.vender')->group(function () {
         Route::get('/pos/catalogo', [PosApiController::class, 'catalogo']);
+        // Qué se ve en Venta rápida (lo elige el administrador)
+        Route::put('/pos/venta-rapida', [PosApiController::class, 'guardarVentaRapida'])->middleware('permission:configuracion.gestionar');
         Route::get('/pos/ping', [SyncApiController::class, 'ping']);
         Route::post('/pos/sync', [SyncApiController::class, 'ventas']);
         Route::post('/pos/ventas', [VentaApiController::class, 'store']);

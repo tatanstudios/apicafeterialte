@@ -387,6 +387,60 @@ class ComprasTest extends TestCase
             ->assertJsonPath('productos.0.nombre', 'Harina');
     }
 
+    // «Verduras $25»: un producto sin control de inventario se compra, sale de la caja y queda registrado
+    public function test_lista_dice_cuanto_llego_y_cuanto_costo(): void
+    {
+        $this->actuarComo('encargado_inventario');
+
+        // 1 quintal (100 lb) a $50 + 50 lb a $0.60 = 150 lb por $80; 2 docenas de huevo por $3.60
+        $this->comprar()->assertCreated();
+        $this->comprar(['numero_documento' => '00124', 'items' => [
+            ['producto_id' => $this->harina->id, 'cantidad' => 50, 'costo_unitario' => 0.60],
+            ['producto_id' => $this->huevo->id, 'unidad_medida_id' => $this->docena, 'cantidad' => 2, 'costo_unitario' => 1.80],
+        ]])->assertCreated();
+        // La anulada no cuenta
+        $anulada = $this->comprar(['numero_documento' => '00125'])->assertCreated()->json('compra.id');
+        $this->postJson("/api/compras/{$anulada}/anular", ['motivo' => 'Error'])->assertOk();
+
+        $r = $this->getJson('/api/compras')->assertOk()
+            ->assertJsonPath('por_producto.0.producto', 'Harina')
+            ->assertJsonPath('por_producto.0.cantidad', 150)
+            ->assertJsonPath('por_producto.0.unidad', 'lb')
+            ->assertJsonPath('por_producto.0.costo', 80)
+            ->assertJsonPath('por_producto.0.compras', 2)
+            ->assertJsonPath('por_producto.1.producto', 'Huevo')
+            ->assertJsonPath('por_producto.1.cantidad', 24)
+            ->assertJsonPath('por_producto.1.costo', 3.6)
+            ->assertJsonPath('totales.total', 83.6);
+        $this->assertCount(2, $r->json('por_producto'));
+
+        // Cada compra de la lista trae lo que llegó
+        $segunda = collect($r->json('compras'))->firstWhere('numero', 'C-000002');
+        $this->assertSame('Huevo', $segunda['productos'][1]['producto']);
+        $this->assertEquals(2, $segunda['productos'][1]['cantidad']);
+    }
+
+    public function test_compra_de_producto_sin_inventario_sale_de_caja_y_no_suma_stock(): void
+    {
+        $verduras = Producto::create([
+            'nombre' => 'Verduras', 'tipo' => 'bien', 'clase' => 'materia_prima', 'se_vende' => false,
+            'controla_stock' => false, 'en_listado_compras' => true, 'costo_unitario' => 0,
+            'unidad_medida_id' => UnidadesMedida::where('nombre', 'Unidad')->value('id'),
+        ]);
+        $this->actuarComo('admin');
+
+        $this->comprar([
+            'proveedor_id' => null, 'numero_documento' => null, 'condicion' => 'contado',
+            'pago'         => ['origen' => 'caja', 'caja_id' => $this->caja->id],
+            'items'        => [['producto_id' => $verduras->id, 'cantidad' => 1, 'costo_unitario' => 25]],
+        ])->assertCreated()->assertJsonPath('compra.total', 25);
+
+        $this->assertDatabaseHas('compras_detalle', ['producto_id' => $verduras->id, 'subtotal' => 25]);
+        $this->assertDatabaseMissing('inventario', ['producto_id' => $verduras->id]);
+        $this->assertDatabaseMissing('movimientos_inventario', ['producto_id' => $verduras->id]);
+        $this->assertEquals(75, CajaService::resumen($this->turno)['efectivo_esperado']); // fondo 100 − 25
+    }
+
     public function test_compra_de_contado_sin_proveedor_queda_a_sin_proveedor(): void
     {
         $this->actuarComo('admin');

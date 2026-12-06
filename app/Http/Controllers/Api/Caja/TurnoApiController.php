@@ -235,12 +235,18 @@ class TurnoApiController extends Controller
             : ($request->filled('fondo_inicial') ? (float) $request->fondo_inicial : ($queQuedo ?? 0.0));
 
         // Abrir con otro monto (ej. el dueño se llevó dinero sin registrarlo) pide explicar por qué
-        if ($queQuedo !== null && abs($fondo - $queQuedo) >= 0.005 && !trim((string) $request->observaciones)) {
-            return response()->json([
-                'success' => 0,
-                'status'  => 'BUSINESS_RULE',
-                'message' => 'En la caja quedaron $' . number_format($queQuedo, 2) . ' del turno anterior. Si abres con otro monto, escribe en observaciones por qué.',
-            ], 422);
+        // y, a quien no tiene «caja.cambiar_fondo» (el mesero), el código de seguridad del administrador
+        $autorizoFondo = null;
+        if ($queQuedo !== null && abs($fondo - $queQuedo) >= 0.005) {
+            if (!trim((string) $request->observaciones)) {
+                return response()->json([
+                    'success' => 0,
+                    'status'  => 'BUSINESS_RULE',
+                    'message' => 'En la caja quedaron $' . number_format($queQuedo, 2) . ' del turno anterior. Si abres con otro monto, escribe en observaciones por qué.',
+                ], 422);
+            }
+            $autorizoFondo = \App\Services\AutorizacionService::autorizar($request->user(), 'caja.cambiar_fondo',
+                'En la caja quedaron $' . number_format($queQuedo, 2) . '. Abrir con otro monto necesita el código de seguridad del administrador');
         }
 
         // El turno es de quien inició sesión: cada empleado entra con su usuario y abre su turno
@@ -253,7 +259,9 @@ class TurnoApiController extends Controller
             'fondo_inicial'  => $fondo,
             'fondo_anterior' => $queQuedo,
             'denominaciones' => $request->denominaciones,
-        ]);
+            // Quién autorizó abrir con otro monto (si no fue el mismo responsable)
+            'fondo_autorizado_por' => $autorizoFondo && $autorizoFondo->id !== $responsable->id ? $autorizoFondo->nombre : null,
+        ], $request->observaciones);
 
         return response()->json([
             'success' => 1,
@@ -431,6 +439,116 @@ class TurnoApiController extends Controller
         $ocultar = $turno->estaAbierto() && $this->ocultarEsperado($request);
 
         return response()->json(['success' => 1] + $this->detalle($turno, $ocultar));
+    }
+
+    /**
+     * GET /caja/monitor — cómo van todas las cajas ahora mismo (para el administrador):
+     * cada caja con su turno abierto en vivo (o lo que quedó al cerrar), el dinero de hoy
+     * de todas las cajas por forma de pago y los últimos cierres con su diferencia.
+     */
+    public function monitor(Request $request)
+    {
+        $metodos = \App\Models\MetodoPago::orderBy('orden')->get()->keyBy('id');
+
+        // Neto por método de una colección de movimientos vigentes
+        $porMetodo = fn ($movs) => $movs->groupBy('metodo_pago_id')->map(function ($grupo, $id) use ($metodos) {
+            $m = $metodos->get($id);
+            $entradas = (float) $grupo->filter(fn ($x) => $x->esEntrada())->sum('monto');
+            $salidas  = (float) $grupo->reject(fn ($x) => $x->esEntrada())->sum('monto');
+
+            return [
+                'metodo_pago_id'  => $id ? (int) $id : null,
+                'nombre'          => $m?->nombre ?? 'Sin forma de pago',
+                'afecta_efectivo' => (bool) ($m?->afecta_efectivo ?? false),
+                'entradas'        => round($entradas, 2),
+                'salidas'         => round($salidas, 2),
+                'neto'            => round($entradas - $salidas, 2),
+                'orden'           => $m?->orden ?? 999,
+            ];
+        })->sortBy('orden')->map(fn ($f) => collect($f)->except('orden')->all())->values();
+
+        $suma = fn ($movs, string $tipo) => round((float) $movs->where('tipo', $tipo)->sum('monto'), 2);
+        $totales = fn ($movs) => [
+            'ventas'       => $suma($movs, 'venta'),
+            'devoluciones' => $suma($movs, 'devolucion'),
+            'ingresos'     => round($suma($movs, 'ingreso') + $suma($movs, 'abono') + $suma($movs, 'anticipo'), 2),
+            'egresos'      => round($suma($movs, 'egreso') + $suma($movs, 'gasto') + $suma($movs, 'pago_proveedor'), 2),
+            'num_ventas'   => $movs->where('tipo', 'venta')->count(),
+        ];
+
+        $cajas = Caja::with(['turnoAbierto.usuarioApertura:id,nombre'])->orderByDesc('activo')->orderBy('nombre')->get()
+            ->map(function (Caja $caja) use ($porMetodo, $totales) {
+                $turno = $caja->turnoAbierto;
+
+                $ultimoCierre = TurnoCaja::with('usuarioCierre:id,nombre')->where('caja_id', $caja->id)
+                    ->where('estado', 'cerrado')->latest('cerrado_at')->latest('id')->first();
+                $cierre = $ultimoCierre ? [
+                    'id'               => $ultimoCierre->id,
+                    'cerrado_at'       => $ultimoCierre->cerrado_at?->format('Y-m-d H:i'),
+                    'cerro'            => $ultimoCierre->usuarioCierre?->nombre,
+                    'total_ventas'     => (float) $ultimoCierre->total_ventas,
+                    'efectivo_contado' => $ultimoCierre->efectivo_contado !== null ? (float) $ultimoCierre->efectivo_contado : null,
+                    'diferencia'       => $ultimoCierre->diferencia !== null ? (float) $ultimoCierre->diferencia : null,
+                ] : null;
+
+                $enCurso = null;
+                if ($turno) {
+                    $movs = MovimientoCaja::with('usuario:id,nombre')->where('turno_id', $turno->id)->where('anulado', false)->get();
+                    $metodosTurno = $porMetodo($movs);
+                    $esperado = round((float) $turno->fondo_inicial + $metodosTurno->where('afecta_efectivo', true)->sum('neto'), 2);
+                    $arqueo = $turno->arqueos()->latest('id')->first();
+
+                    $enCurso = [
+                        'id'                => $turno->id,
+                        'usuario_apertura'  => $turno->usuarioApertura?->nombre,
+                        'abierto_at'        => $turno->abierto_at->format('Y-m-d H:i'),
+                        'fondo_inicial'     => (float) $turno->fondo_inicial,
+                        'efectivo_esperado' => $esperado,
+                        'por_metodo'        => $metodosTurno,
+                        'ventas_por_usuario' => $movs->where('tipo', 'venta')->groupBy('usuario_id')
+                            ->map(fn ($g) => ['usuario' => $g->first()->usuario?->nombre, 'cantidad' => $g->count(), 'total' => round((float) $g->sum('monto'), 2)])
+                            ->sortByDesc('total')->values(),
+                        'ultimo_arqueo'     => $arqueo ? [
+                            'fecha'         => $arqueo->created_at->format('Y-m-d H:i'),
+                            'total_contado' => (float) $arqueo->total_contado,
+                            'diferencia'    => (float) $arqueo->diferencia,
+                        ] : null,
+                        'ultimo_movimiento' => $movs->max('created_at')?->format('Y-m-d H:i'),
+                    ] + $totales($movs);
+                }
+
+                return [
+                    'id'     => $caja->id,
+                    'nombre' => $caja->nombre,
+                    'activo' => $caja->activo,
+                    'estado' => $turno ? 'abierta' : 'cerrada',
+                    // Lo que debería haber en la gaveta: en vivo si está abierta; si no, lo contado al cerrar
+                    'efectivo_en_gaveta' => $enCurso ? $enCurso['efectivo_esperado'] : ($cierre['efectivo_contado'] ?? null),
+                    'turno'         => $enCurso,
+                    'ultimo_cierre' => $cierre,
+                ];
+            });
+
+        // Hoy, en todas las cajas (turnos abiertos y cerrados): lo que entró por cada forma de pago
+        $movsHoy = MovimientoCaja::where('anulado', false)->whereDate('created_at', today())->get();
+
+        $cierres = TurnoCaja::with(['caja:id,nombre', 'usuarioApertura:id,nombre', 'usuarioCierre:id,nombre'])
+            ->where('estado', 'cerrado')->latest('cerrado_at')->limit(8)->get()
+            ->map(fn ($t) => $this->formatoTurno($t));
+
+        return response()->json([
+            'success'  => 1,
+            'fecha'    => today()->toDateString(),
+            'generado' => now()->format('Y-m-d H:i:s'),
+            'resumen'  => [
+                'cajas_abiertas'     => $cajas->where('estado', 'abierta')->count(),
+                'cajas'              => $cajas->where('activo', true)->count(),
+                'efectivo_en_cajas'  => round((float) $cajas->sum('efectivo_en_gaveta'), 2),
+                'por_metodo_hoy'     => $porMetodo($movsHoy),
+            ] + collect($totales($movsHoy))->mapWithKeys(fn ($v, $k) => ["{$k}_hoy" => $v])->all(),
+            'cajas'    => $cajas->values(),
+            'cierres_recientes' => $cierres,
+        ]);
     }
 
     // GET /caja/turnos?desde=&hasta=&caja_id=&usuario_id=&estado=&page=

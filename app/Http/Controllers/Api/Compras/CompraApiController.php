@@ -153,13 +153,44 @@ class CompraApiController extends Controller
                 ->where('numero', 'like', "%{$request->buscar}%")
                 ->orWhere('numero_documento', 'like', "%{$request->buscar}%")));
 
-        $total = (clone $consulta)->where('estado', 'registrada')->sum('total');
+        $registradas = (clone $consulta)->where('estado', 'registrada');
+        $total = (clone $registradas)->sum('total');
 
-        $compras = $consulta->orderByDesc('fecha')->orderByDesc('id')->paginate(min($request->integer('per_page', 25), 100));
+        // Cuánto llegó de cada producto y cuánto costó en el periodo (sin anuladas)
+        $sumas = CompraDetalle::whereIn('compra_id', (clone $registradas)->select('id'))
+            ->when($request->filled('producto_id'), fn ($q) => $q->where('producto_id', $request->producto_id))
+            ->selectRaw('producto_id, SUM(cantidad_base) as cantidad, SUM(subtotal) as costo, COUNT(DISTINCT compra_id) as compras')
+            ->groupBy('producto_id')->get();
+        $productos = Producto::with('unidadMedida:id,nombre,abreviatura')->whereIn('id', $sumas->pluck('producto_id'))->get()->keyBy('id');
+        $porProducto = $sumas->map(function ($s) use ($productos) {
+            $p = $productos->get($s->producto_id);
+            $cantidad = round((float) $s->cantidad, 4);
+            $costo = round((float) $s->costo, 2);
+            return [
+                'producto_id'    => (int) $s->producto_id,
+                'producto'       => $p?->nombre,
+                'cantidad'       => $cantidad,
+                'unidad'         => $p?->unidadMedida?->abreviatura ?? $p?->unidadMedida?->nombre,
+                'costo'          => $costo,
+                'costo_promedio' => $cantidad > 0 ? round($costo / $cantidad, 4) : 0,
+                'compras'        => (int) $s->compras,
+            ];
+        })->sortByDesc('costo')->values();
+
+        $compras = $consulta->with(['detalles.producto:id,nombre', 'detalles.unidad:id,nombre,abreviatura'])
+            ->orderByDesc('fecha')->orderByDesc('id')->paginate(min($request->integer('per_page', 25), 100));
 
         return response()->json([
             'success'       => 1,
-            'compras'       => collect($compras->items())->map(fn ($c) => self::formato($c, false)),
+            'compras'       => collect($compras->items())->map(fn ($c) => self::formato($c, false) + [
+                'productos' => $c->detalles->map(fn ($d) => [
+                    'producto' => $d->producto?->nombre,
+                    'cantidad' => (float) $d->cantidad,
+                    'unidad'   => $d->unidad?->abreviatura ?? $d->unidad?->nombre,
+                    'subtotal' => (float) $d->subtotal,
+                ])->values(),
+            ]),
+            'por_producto'  => $porProducto,
             'totales'       => ['total' => round((float) $total, 2)],
             'pagina'        => $compras->currentPage(),
             'total_paginas' => $compras->lastPage(),

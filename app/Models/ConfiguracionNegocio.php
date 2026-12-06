@@ -27,6 +27,7 @@ class ConfiguracionNegocio extends Model
         'aviso_cambio',
         'ticket_por_comprar',
         'ticket_cierre',
+        'venta_rapida',
         'mensaje_ticket',
     ];
 
@@ -50,6 +51,7 @@ class ConfiguracionNegocio extends Model
 
     protected $casts = [
         'ticket_cierre'                  => 'array',
+        'venta_rapida'                   => 'array',
         'permitir_stock_negativo'        => 'boolean',
         'descuento_max_sin_autorizacion' => 'decimal:2',
         'cierre_ciego'                   => 'boolean',
@@ -60,6 +62,20 @@ class ConfiguracionNegocio extends Model
     /**
      * Devuelve la única fila de configuración, creándola con valores por defecto si no existe.
      */
+    /**
+     * Lo que se ve en Venta rápida: categorías y productos elegidos por el administrador.
+     * Las dos listas vacías = todo el menú.
+     */
+    public function ventaRapida(): array
+    {
+        $v = is_array($this->venta_rapida) ? $this->venta_rapida : [];
+
+        return [
+            'categorias' => array_values(array_map('intval', $v['categorias'] ?? [])),
+            'productos'  => array_values(array_map('intval', $v['productos'] ?? [])),
+        ];
+    }
+
     /** Secciones del ticket de cierre con su estado: lo guardado encima de «todas encendidas». */
     public function seccionesCierre(): array
     {

@@ -367,6 +367,32 @@ class CajaTest extends TestCase
             ->assertJsonPath('turno.fondo_inicial', 20);
     }
 
+    // El mesero abre con lo que quedó; otro monto pide el código de seguridad del administrador
+    public function test_mesero_necesita_codigo_del_admin_para_cambiar_el_fondo(): void
+    {
+        $admin = $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
+        $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        $this->abrir(50)->assertCreated();
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 78])->assertOk();
+
+        // Otro monto, aun explicando por qué: hace falta la autorización
+        $this->abrir(20, ['observaciones' => 'El dueño retiró $58'])->assertStatus(403)
+            ->assertJsonPath('status', 'SIN_PERMISO')
+            ->assertJsonPath('permiso', 'caja.cambiar_fondo');
+        $this->abrir(20, ['observaciones' => 'El dueño retiró $58', 'autorizacion' => '111111'])->assertStatus(403);
+        $this->assertSame(1, TurnoCaja::count());
+
+        // Con el código del administrador sí, y queda quién autorizó
+        $this->abrir(20, ['observaciones' => 'El dueño retiró $58', 'autorizacion' => '987654'])
+            ->assertCreated()->assertJsonPath('turno.fondo_inicial', 20);
+        $this->assertDatabaseHas('auditorias', ['accion' => 'abrir_turno', 'descripcion' => 'El dueño retiró $58']);
+        $this->assertStringContainsString('Eduardo', (string) \Illuminate\Support\Facades\DB::table('auditorias')->where('accion', 'abrir_turno')->latest('id')->value('datos_despues'));
+
+        // Con lo que quedó no pide nada
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 20])->assertOk();
+        $this->abrir(20)->assertCreated();
+    }
+
     public function test_turno_actual_sin_turno_devuelve_null(): void
     {
         $this->actuarComo('cajero');

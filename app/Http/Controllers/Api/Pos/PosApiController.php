@@ -34,6 +34,10 @@ class PosApiController extends Controller
         $stockInsumos = ProduccionService::stockDeInsumos($recetas);
         $apartadoInsumos = $recetas->isEmpty() ? [] : \App\Services\OrdenService::insumosApartados();
 
+        // Venta rápida muestra solo lo que eligió el administrador (por categoría o producto); sin nada elegido, todo
+        $ventaRapida = ConfiguracionNegocio::actual()->ventaRapida();
+        $filtraVentaRapida = $ventaRapida['categorias'] || $ventaRapida['productos'];
+
         $productos = $lista->map(fn (Producto $p) => [
                 'id'               => $p->id,
                 'nombre'           => $p->nombre,
@@ -60,6 +64,8 @@ class PosApiController extends Controller
                 'grupos'           => $p->gruposModificadores->pluck('id'),
                 'receta'           => $recetas->has($p->id) ? ProduccionService::ingredientesPorUnidad($recetas->get($p->id)) : [],
                 'alcanza'          => $recetas->has($p->id) ? ProduccionService::alcanza($recetas->get($p->id), $stockInsumos, $apartadoInsumos) : null,
+                'en_venta_rapida'  => !$filtraVentaRapida || in_array($p->id, $ventaRapida['productos'], true)
+                    || $p->categorias->pluck('id')->intersect($ventaRapida['categorias'])->isNotEmpty(),
             ]);
 
         // Solo categorías que tienen productos a la venta
@@ -83,7 +89,38 @@ class PosApiController extends Controller
             ]),
             // false: no se agrega a la venta más de lo que hay en existencia
             'permitir_stock_negativo' => (bool) ConfiguracionNegocio::actual()->permitir_stock_negativo,
+            'venta_rapida' => $ventaRapida,
             'generado_at'  => now()->toIso8601String(),
+        ]);
+    }
+
+    // PUT /pos/venta-rapida — el administrador elige qué categorías y productos salen en Venta rápida
+    public function guardarVentaRapida(\Illuminate\Http\Request $request)
+    {
+        $validator = validator($request->all(), [
+            'categorias'   => 'present|array',
+            'categorias.*' => 'integer|exists:categorias,id',
+            'productos'    => 'present|array',
+            'productos.*'  => 'integer|exists:productos,id',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => 0, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+
+        $config = ConfiguracionNegocio::actual();
+        $antes = $config->ventaRapida();
+        $nuevo = [
+            'categorias' => array_values(array_unique(array_map('intval', $request->categorias))),
+            'productos'  => array_values(array_unique(array_map('intval', $request->productos))),
+        ];
+        $config->update(['venta_rapida' => $nuevo['categorias'] || $nuevo['productos'] ? $nuevo : null]);
+
+        \App\Services\AuditoriaService::registrar('configuracion', 'venta_rapida', $config, $antes, $nuevo);
+
+        return response()->json([
+            'success' => 1,
+            'message' => $nuevo['categorias'] || $nuevo['productos'] ? 'Venta rápida guardada' : 'Venta rápida muestra todo el menú',
+            'venta_rapida' => $nuevo,
         ]);
     }
 }

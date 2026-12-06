@@ -555,6 +555,24 @@ class MesasTest extends TestCase
 
     // ── Cuentas separadas y cobro ─────────────────────────────
 
+    // Lo ya comandado se pasa a otra cuenta sin código del administrador (anularlo sí lo pide)
+    public function test_mesero_mueve_un_producto_ya_comandado_a_otra_cuenta_sin_autorizacion(): void
+    {
+        $this->actuarComo('mesero');
+        $orden = $this->abrir($this->mesa1);
+        $this->agregar($orden['id'], [['producto_id' => $this->pan->id, 'cantidad' => 2]])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$orden['id']}/enviar")->assertOk();
+        $pan = OrdenItem::where('producto_id', $this->pan->id)->first();
+        $this->assertNotSame('pendiente', $pan->estado);
+
+        $ticket2 = $this->postJson("/api/mesas/ordenes/{$orden['id']}/tickets", ['nombre' => 'Aparte'])->assertCreated()->json('ticket_id');
+        $this->postJson("/api/mesas/ordenes/{$orden['id']}/mover", ['item_ids' => [$pan->id], 'ticket_id' => $ticket2])->assertOk();
+        $this->assertSame($ticket2, $pan->fresh()->ticket_id);
+
+        // Cancelarlo, en cambio, pide la autorización del administrador
+        $this->postJson("/api/mesas/items/{$pan->id}/quitar", ['motivo' => 'Error'])->assertStatus(403)->assertJsonPath('status', 'SIN_PERMISO');
+    }
+
     public function test_cuentas_separadas_mover_dividir_y_cobrar_por_cuenta(): void
     {
         $this->actuarComo('cajero');
