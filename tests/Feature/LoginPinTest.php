@@ -89,4 +89,38 @@ class LoginPinTest extends TestCase
         $this->postJson('/api/login-pin', ['dispositivo' => $llave, 'pin' => '2222'])
             ->assertUnauthorized()->assertJsonPath('status', 'DISPOSITIVO_NO_REGISTRADO');
     }
+
+    public function test_cada_uno_cambia_su_correo_y_contrasena_confirmando_con_su_pin(): void
+    {
+        \Laravel\Sanctum\Sanctum::actingAs($this->mesero1, ['*'], 'sanctum');
+
+        // Sin el PIN correcto no se guarda nada
+        $this->putJson('/api/me/perfil', ['email' => 'nuevo@test.com', 'pin' => '9999'])
+            ->assertStatus(422)->assertJsonPath('message', 'PIN incorrecto');
+        // El correo de otro no se puede usar
+        $this->putJson('/api/me/perfil', ['email' => $this->mesero2->email, 'pin' => '1111'])
+            ->assertStatus(422)->assertJsonPath('message', 'Ese correo ya lo usa otra persona');
+        $this->putJson('/api/me/perfil', ['email' => 'nuevo@test.com', 'password' => 'clave-nueva', 'password_confirmation' => 'otra', 'pin' => '1111'])
+            ->assertStatus(422)->assertJsonPath('message', 'La confirmación no coincide con la contraseña nueva');
+
+        // Solo el correo: la contraseña queda igual
+        $this->putJson('/api/me/perfil', ['email' => 'nuevo@test.com', 'pin' => '1111'])->assertOk()->assertJsonPath('email', 'nuevo@test.com');
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('secreto123', $this->mesero1->fresh()->password));
+
+        // Correo y contraseña nueva
+        $this->putJson('/api/me/perfil', ['email' => 'nuevo@test.com', 'password' => 'clave-nueva', 'password_confirmation' => 'clave-nueva', 'pin' => '1111'])->assertOk();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('clave-nueva', $this->mesero1->fresh()->password));
+        $this->assertDatabaseHas('auditorias', ['accion' => 'actualizar_perfil']);
+    }
+
+    public function test_sin_pin_el_perfil_se_confirma_con_la_contrasena(): void
+    {
+        $sinPin = $this->crearUsuario('mesero', ['nombre' => 'Sin PIN']);
+        \Laravel\Sanctum\Sanctum::actingAs($sinPin, ['*'], 'sanctum');
+
+        $this->putJson('/api/me/perfil', ['email' => 'sinpin@test.com', 'pin' => 'mala'])
+            ->assertStatus(422)->assertJsonPath('message', 'Contraseña incorrecta');
+        $this->putJson('/api/me/perfil', ['email' => 'sinpin@test.com', 'pin' => 'secreto123'])->assertOk();
+        $this->assertSame('sinpin@test.com', $sinPin->fresh()->email);
+    }
 }

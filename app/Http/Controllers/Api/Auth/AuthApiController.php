@@ -115,6 +115,62 @@ class AuthApiController extends Controller
         ]);
     }
 
+    /**
+     * PUT /me/perfil {email, password?, password_confirmation?, pin}: cada quien cambia su correo y su
+     * contraseña. La contraseña vacía no se cambia. Se confirma con su propio PIN (o con su
+     * contraseña actual si todavía no tiene PIN).
+     */
+    public function actualizarPerfil(Request $request)
+    {
+        $user = $request->user();
+        $validator = Validator::make($request->all(), [
+            'email'    => 'required|email|max:100|unique:administradores,email,' . $user->id,
+            'password' => 'nullable|string|min:8|max:100|confirmed',
+            'pin'      => 'required|string',
+        ], [
+            'email.required'     => 'Escribe tu correo',
+            'email.email'        => 'El correo no es válido',
+            'email.unique'       => 'Ese correo ya lo usa otra persona',
+            'password.min'       => 'La contraseña nueva debe tener al menos 8 caracteres',
+            'password.confirmed' => 'La confirmación no coincide con la contraseña nueva',
+            'pin.required'       => $user->pin ? 'Escribe tu PIN para confirmar' : 'Escribe tu contraseña actual para confirmar',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+
+        // Mismo control de intentos que al desbloquear
+        $clave = 'perfil:' . $user->id;
+        if (RateLimiter::tooManyAttempts($clave, AutorizacionService::INTENTOS_ENTRAR)) {
+            $segundos = RateLimiter::availableIn($clave);
+            return response()->json(['success' => false, 'message' => "Demasiados intentos. Espera {$segundos} segundos.", 'segundos' => $segundos], 429);
+        }
+        $codigo = trim((string) $request->input('pin'));
+        $valido = $user->pin ? Hash::check($codigo, $user->pin) : Hash::check($codigo, $user->password);
+        if (!$valido) {
+            RateLimiter::hit($clave, 60);
+            return response()->json(['success' => false, 'message' => $user->pin ? 'PIN incorrecto' : 'Contraseña incorrecta'], 422);
+        }
+        RateLimiter::clear($clave);
+
+        $antes = ['email' => $user->email];
+        $cambios = ['email' => trim($request->input('email'))];
+        $cambiaClave = filled($request->input('password'));
+        if ($cambiaClave) {
+            $cambios['password'] = $request->input('password');
+        }
+        $user->forceFill($cambios)->save();
+
+        AuditoriaService::registrar('usuarios', 'actualizar_perfil', $user, $antes,
+            ['email' => $user->email] + ($cambiaClave ? ['password' => 'cambiada'] : []));
+
+        return response()->json([
+            'success' => 1,
+            'message' => $cambiaClave ? 'Perfil guardado. Usa la contraseña nueva la próxima vez que entres con correo.' : 'Perfil guardado',
+            'email'   => $user->email,
+        ]);
+    }
+
     // POST /me/desbloquear {codigo}: quita el bloqueo de pantalla con tu PIN (o tu contraseña si no tienes PIN)
     public function desbloquear(Request $request)
     {

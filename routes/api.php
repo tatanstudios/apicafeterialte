@@ -52,6 +52,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/me', [AuthApiController::class, 'me']);
     Route::put('/me/pin', [AuthApiController::class, 'cambiarPin'])->middleware('throttle:10,1');
     Route::put('/me/codigo-seguridad', [AuthApiController::class, 'cambiarCodigoSeguridad'])->middleware('throttle:10,1');
+    Route::put('/me/perfil', [AuthApiController::class, 'actualizarPerfil'])->middleware('throttle:10,1');
     // Sin límite por minuto: solo cuentan los PIN incorrectos (25 seguidos → esperar un minuto)
     Route::post('/me/desbloquear', [AuthApiController::class, 'desbloquear']);
     Route::post('/me/cambiar-usuario', [AuthApiController::class, 'cambiarUsuario']);
