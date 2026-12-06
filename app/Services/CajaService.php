@@ -445,6 +445,8 @@ class CajaService
                 : InventarioService::productosEnAlerta(true),
             // Datos del negocio: si el ticket de cierre imprime «POR COMPRAR» (la pantalla la muestra siempre)
             'ticket_por_comprar' => (bool) ConfiguracionNegocio::actual()->ticket_por_comprar,
+            // Con «Permitir vender sin existencia» la lista sale en gris: las existencias pueden no ser reales
+            'stock_negativo'     => (bool) ConfiguracionNegocio::actual()->permitir_stock_negativo,
             'efectivo_esperado'  => round($efectivoEsperado, 2),
             'por_tipo'           => $porTipo,
             'por_metodo'         => $porMetodo->all(),

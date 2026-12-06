@@ -434,6 +434,19 @@ class CajaTest extends TestCase
         $this->movimiento('egreso', 10, ['autorizacion' => '987654'])->assertStatus(403)->assertJsonPath('status', 'FORBIDDEN');
     }
 
+    // «Por comprar» sale siempre; con «Permitir vender sin existencia» la pantalla lo pone en gris
+    public function test_por_comprar_dice_si_el_negocio_permite_vender_sin_existencia(): void
+    {
+        $this->actuarComo('admin');
+        ConfiguracionNegocio::actual()->update(['permitir_stock_negativo' => true]);
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertOk()->assertJsonPath('stock_negativo', true);
+        $this->abrir(50)->assertCreated();
+        $this->getJson("/api/caja/turnos/{$this->turno()->id}")->assertOk()->assertJsonPath('resumen.stock_negativo', true);
+
+        ConfiguracionNegocio::actual()->update(['permitir_stock_negativo' => false]);
+        $this->getJson("/api/caja/turnos/{$this->turno()->id}")->assertOk()->assertJsonPath('resumen.stock_negativo', false);
+    }
+
     public function test_turno_actual_sin_turno_devuelve_null(): void
     {
         $this->actuarComo('cajero');
