@@ -399,6 +399,7 @@ class CajaTest extends TestCase
         $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
         $mesero = $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
         $this->assertFalse($mesero->can('caja.movimientos'));
+        $this->assertTrue($mesero->can('caja.pedir_movimientos')); // con él ve los botones
         $this->abrir(50)->assertCreated();
 
         $this->movimiento('egreso', 10)->assertStatus(403)
@@ -419,6 +420,18 @@ class CajaTest extends TestCase
         // Con el permiso como extra, ese mesero ya no necesita el código
         $mesero->givePermissionTo('caja.movimientos');
         $this->movimiento('ingreso', 5)->assertCreated();
+    }
+
+    // Sin «caja.movimientos» ni «caja.pedir_movimientos» no hay botones ni se puede pedir
+    public function test_sin_ninguno_de_los_dos_permisos_no_se_piden_movimientos(): void
+    {
+        $this->crearUsuario('admin', ['codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
+        $mesero = $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        $this->abrir(50)->assertCreated();
+        \Spatie\Permission\Models\Role::findByName('mesero', 'api')->revokePermissionTo('caja.pedir_movimientos');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->movimiento('egreso', 10, ['autorizacion' => '987654'])->assertStatus(403)->assertJsonPath('status', 'FORBIDDEN');
     }
 
     public function test_turno_actual_sin_turno_devuelve_null(): void
