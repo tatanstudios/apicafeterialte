@@ -231,8 +231,12 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/caja/turno-actual', [TurnoApiController::class, 'actual'])
         ->middleware('permission:caja.abrir|caja.movimientos|caja.arqueo|caja.cerrar|pos.vender');
     Route::post('/caja/turnos/abrir', [TurnoApiController::class, 'abrir'])->middleware('permission:caja.abrir');
-    Route::post('/caja/turnos/{turno}/movimientos', [TurnoApiController::class, 'movimiento'])->middleware('permission:caja.movimientos');
-    Route::post('/caja/movimientos/{movimiento}/anular', [TurnoApiController::class, 'anularMovimiento'])->middleware('permission:caja.movimientos');
+    // Ingresos y egresos: quien está en la caja los pide; sin caja.movimientos los autoriza el
+    // administrador con su código de seguridad (lo revisa el controlador)
+    Route::post('/caja/turnos/{turno}/movimientos', [TurnoApiController::class, 'movimiento'])
+        ->middleware('permission:caja.movimientos|caja.abrir|caja.cerrar|pos.vender');
+    Route::post('/caja/movimientos/{movimiento}/anular', [TurnoApiController::class, 'anularMovimiento'])
+        ->middleware('permission:caja.movimientos|caja.abrir|caja.cerrar|pos.vender');
     Route::post('/caja/turnos/{turno}/arqueos', [TurnoApiController::class, 'arqueo'])->middleware('permission:caja.arqueo');
     Route::post('/caja/turnos/{turno}/cerrar', [TurnoApiController::class, 'cerrar'])->middleware('permission:caja.cerrar');
     Route::post('/caja/turnos/{turno}/reabrir', [TurnoApiController::class, 'reabrir'])->middleware('permission:caja.reabrir');

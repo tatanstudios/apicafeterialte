@@ -14,6 +14,7 @@ use App\Models\OrdenCompra;
 use App\Models\Produccion;
 use App\Models\TurnoCaja;
 use App\Services\AuditoriaService;
+use App\Services\AutorizacionService;
 use App\Services\CajaService;
 use App\Services\InventarioService;
 use Carbon\Carbon;
@@ -245,7 +246,7 @@ class TurnoApiController extends Controller
                     'message' => 'En la caja quedaron $' . number_format($queQuedo, 2) . ' del turno anterior. Si abres con otro monto, escribe en observaciones por qué.',
                 ], 422);
             }
-            $autorizoFondo = \App\Services\AutorizacionService::autorizar($request->user(), 'caja.cambiar_fondo',
+            $autorizoFondo = AutorizacionService::autorizar($request->user(), 'caja.cambiar_fondo',
                 'En la caja quedaron $' . number_format($queQuedo, 2) . '. Abrir con otro monto necesita el código de seguridad del administrador');
         }
 
@@ -294,6 +295,10 @@ class TurnoApiController extends Controller
         }
         CajaService::exigirTurnoPropio($turno);
 
+        // Sin el permiso caja.movimientos lo autoriza el administrador con su código de seguridad
+        $autorizo = AutorizacionService::autorizar($request->user(), 'caja.movimientos',
+            ($request->tipo === 'ingreso' ? 'Registrar un ingreso' : 'Registrar un egreso') . ' necesita el código de seguridad del administrador');
+
         $mov = CajaService::registrarMovimiento(
             turno:        $turno,
             tipo:         $request->tipo,
@@ -306,7 +311,9 @@ class TurnoApiController extends Controller
         );
 
         if ($mov->wasRecentlyCreated) {
-            AuditoriaService::registrar('caja', $mov->tipo, $mov, null, $mov->toArray(), $mov->concepto);
+            AuditoriaService::registrar('caja', $mov->tipo, $mov, null, $mov->toArray() + [
+                'autorizado_por' => $autorizo->id !== $request->user()->id ? $autorizo->nombre : null,
+            ], $mov->concepto);
         }
 
         return response()->json([
@@ -326,10 +333,14 @@ class TurnoApiController extends Controller
             return $this->errorValidacion($validator);
         }
 
+        $autorizo = AutorizacionService::autorizar($request->user(), 'caja.movimientos',
+            'Anular un ingreso o egreso necesita el código de seguridad del administrador');
+
         $mov = CajaService::anularMovimiento($movimiento, $request->motivo, $request->user()->id);
 
         AuditoriaService::registrar('caja', 'anular_movimiento', $mov,
-            ['anulado' => false], ['anulado' => true, 'monto' => (float) $mov->monto, 'tipo' => $mov->tipo], $request->motivo);
+            ['anulado' => false], ['anulado' => true, 'monto' => (float) $mov->monto, 'tipo' => $mov->tipo,
+                'autorizado_por' => $autorizo->id !== $request->user()->id ? $autorizo->nombre : null], $request->motivo);
 
         return response()->json(['success' => 1, 'message' => 'Movimiento anulado']);
     }

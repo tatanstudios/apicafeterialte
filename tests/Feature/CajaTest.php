@@ -393,6 +393,34 @@ class CajaTest extends TestCase
         $this->abrir(20)->assertCreated();
     }
 
+    // El mesero ve Ingreso y Egreso, pero cada uno (y anularlo) lo autoriza el administrador con su código
+    public function test_mesero_necesita_codigo_del_admin_para_ingresos_y_egresos(): void
+    {
+        $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
+        $mesero = $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        $this->assertFalse($mesero->can('caja.movimientos'));
+        $this->abrir(50)->assertCreated();
+
+        $this->movimiento('egreso', 10)->assertStatus(403)
+            ->assertJsonPath('status', 'SIN_PERMISO')
+            ->assertJsonPath('permiso', 'caja.movimientos');
+        $this->movimiento('egreso', 10, ['autorizacion' => '111111'])->assertStatus(403);
+        $this->assertSame(0, MovimientoCaja::where('tipo', 'egreso')->count());
+
+        $id = $this->movimiento('egreso', 10, ['autorizacion' => '987654'])->assertCreated()->json('movimiento.id');
+        $this->assertEquals(40, $this->esperado());
+        $this->assertStringContainsString('Eduardo', (string) \Illuminate\Support\Facades\DB::table('auditorias')->where('accion', 'egreso')->latest('id')->value('datos_despues'));
+
+        $this->postJson("/api/caja/movimientos/{$id}/anular", ['motivo' => 'Error'])->assertStatus(403)
+            ->assertJsonPath('status', 'SIN_PERMISO');
+        $this->postJson("/api/caja/movimientos/{$id}/anular", ['motivo' => 'Error', 'autorizacion' => '987654'])->assertOk();
+        $this->assertEquals(50, $this->esperado());
+
+        // Con el permiso como extra, ese mesero ya no necesita el código
+        $mesero->givePermissionTo('caja.movimientos');
+        $this->movimiento('ingreso', 5)->assertCreated();
+    }
+
     public function test_turno_actual_sin_turno_devuelve_null(): void
     {
         $this->actuarComo('cajero');
