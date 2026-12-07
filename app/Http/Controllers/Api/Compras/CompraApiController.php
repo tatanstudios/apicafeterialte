@@ -237,7 +237,9 @@ class CompraApiController extends Controller
             'items.*.producto_id'      => 'required|integer',
             'items.*.unidad_medida_id' => 'nullable|integer',
             'items.*.cantidad'         => 'required|numeric|gt:0',
-            'items.*.costo_unitario'   => 'required|numeric|min:0',
+            // Lo que costó todo lo que llegó de ese producto (no se multiplica por la cantidad)
+            'items.*.costo_total'      => 'nullable|numeric|min:0|max:9999999',
+            'items.*.costo_unitario'   => 'required_without:items.*.costo_total|nullable|numeric|min:0',
             'items.*.orden_detalle_id' => 'nullable|integer',
             'pago'                     => 'required_if:condicion,contado|array',
             'pago.origen'              => 'required_if:condicion,contado|in:caja,externo',
@@ -250,6 +252,7 @@ class CompraApiController extends Controller
             'condicion.required'       => 'Indica si es de contado o al crédito',
             'items.required'           => 'Agrega al menos un producto',
             'items.*.cantidad.gt'      => 'Las cantidades deben ser mayores a 0',
+            'items.*.costo_unitario.required_without' => 'Indica cuánto costó cada producto',
             'pago.required_if'         => 'Indica cómo se pagó la compra de contado',
             'pago.origen.required_if'  => 'Indica si se pagó desde la caja o fuera de caja',
         ]);

@@ -441,6 +441,31 @@ class ComprasTest extends TestCase
         $this->assertEquals(75, CajaService::resumen($this->turno)['efectivo_esperado']); // fondo 100 − 25
     }
 
+    // «Cuánto llegó y cuánto costó»: 10 Coca-Colas por $10 son $10, no $100
+    public function test_costo_total_de_la_linea_no_se_multiplica_por_la_cantidad(): void
+    {
+        $this->actuarComo('admin');
+        $huevos = Inventario::where('producto_id', $this->huevo->id)->value('stock_actual') ?? 0;
+
+        $this->comprar(['items' => [['producto_id' => $this->huevo->id, 'cantidad' => 10, 'costo_total' => 10]]])
+            ->assertCreated();
+        $compra = Compra::latest('id')->first();
+        $this->assertEquals(10, $compra->total);
+        $this->assertEquals(10, $compra->detalles()->first()->subtotal);
+        $this->assertEquals(1, $compra->detalles()->first()->costo_unitario);
+        $this->assertEquals($huevos + 10, $this->stock($this->huevo));
+        $this->assertEquals(10, $this->saldoProveedor());
+
+        // Si no divide exacto (3 por $10) el total sigue siendo exactamente $10
+        $this->comprar(['numero_documento' => '00124', 'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 3, 'costo_total' => 10]]])
+            ->assertCreated();
+        $this->assertEquals(10, Compra::latest('id')->first()->total);
+
+        // Sin costo total ni unitario no se registra
+        $this->comprar(['numero_documento' => '00125', 'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 3]]])
+            ->assertStatus(422);
+    }
+
     public function test_compra_de_contado_sin_proveedor_queda_a_sin_proveedor(): void
     {
         $this->actuarComo('admin');
