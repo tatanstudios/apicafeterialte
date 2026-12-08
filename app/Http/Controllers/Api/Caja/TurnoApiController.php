@@ -295,7 +295,11 @@ class TurnoApiController extends Controller
         if ($error = $this->turnoAbiertoOFalla($turno)) {
             return $error;
         }
-        CajaService::exigirTurnoPropio($turno);
+        // Quien supervisa las cajas (monitor de cajas) registra ingresos y egresos en el turno de
+        // cualquiera sin entrar a ese turno; los demás, solo en el suyo (o el que comparten)
+        if (!$request->user()->can('caja.historial')) {
+            CajaService::exigirTurnoPropio($turno);
+        }
 
         // Sin el permiso caja.movimientos lo autoriza el administrador con su código de seguridad
         $autorizo = AutorizacionService::autorizar($request->user(), 'caja.movimientos',

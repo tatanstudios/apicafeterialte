@@ -19,6 +19,9 @@ use Tests\TestCase;
 
 class ReportesTest extends TestCase
 {
+    // Un turno es de una sola persona (ni el admin entra al de otro): el turno pasa a quien actúa
+    protected bool $turnoSigueAlUsuario = true;
+
     private Caja $caja;
     private Producto $pan;
     private Producto $pastel;

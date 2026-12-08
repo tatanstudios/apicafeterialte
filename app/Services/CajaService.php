@@ -53,8 +53,10 @@ class CajaService
             return true;
         }
 
-        // can() pasa siempre para el admin (Gate::before)
-        return method_exists($usuario, 'can') && $usuario->can('caja.turno_compartido');
+        // Un turno es de una sola persona: el administrador NO entra al turno de otro solo por ser admin
+        // (2026-12-07, pedido del cliente). Por eso no se usa can(), que siempre pasa para el admin
+        // (Gate::before): cuenta solo quien tiene el permiso por su rol o como permiso extra.
+        return method_exists($usuario, 'checkPermissionTo') && $usuario->checkPermissionTo('caja.turno_compartido', 'api');
     }
 
     /** Si el usuario elige en qué caja abrir (el admin siempre, por Gate::before). */

@@ -190,7 +190,9 @@ class ClientesTest extends TestCase
             ->assertJsonPath('status', 'SIN_PERMISO')
             ->assertJsonPath('permiso', 'clientes.credito_exceder');
 
+        // El administrador vende en su propio turno (no entra al de otro)
         Sanctum::actingAs($admin, ['*'], 'sanctum');
+        \App\Models\TurnoCaja::where('estado', 'abierto')->update(['usuario_apertura_id' => $admin->id]);
         $this->venderCredito(20)->assertCreated();
 
         $this->assertEquals(25, $this->saldo());

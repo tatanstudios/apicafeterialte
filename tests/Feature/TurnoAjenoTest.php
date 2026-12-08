@@ -88,11 +88,27 @@ class TurnoAjenoTest extends TestCase
         $this->assertSame($mesero2->id, TurnoCaja::where('estado', 'abierto')->value('usuario_apertura_id'));
     }
 
-    public function test_el_admin_puede_ayudar_en_el_turno_de_un_mesero(): void
+    // Un turno es de una sola persona: el admin no entra al turno del mesero (2026-12-07, pedido del cliente).
+    // Lo ve como ajeno: no vende en él ni abre otro en esa caja; puede cerrarlo y abrir el suyo.
+    public function test_el_admin_no_entra_al_turno_de_un_mesero(): void
     {
         $this->actuarComo('admin');
 
-        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('turno_ajeno', false);
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")
+            ->assertJsonPath('turno_ajeno', true)
+            ->assertJsonPath('turno.usuario_apertura', 'Mesero 1');
+        $this->vender()->assertStatus(422);
+        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 20])->assertStatus(422);
+        $this->assertSame(0, Venta::count());
+
+        // Desde el monitor de cajas sí registra ingresos y egresos en ese turno, sin entrar a él
+        $this->postJson("/api/caja/turnos/{$this->turno->id}/movimientos", [
+            'tipo' => 'egreso', 'monto' => 5, 'concepto' => 'Retiro del dueño',
+        ])->assertCreated();
+
+        // Cerrarlo y abrir el suyo sí
+        $this->postJson("/api/caja/turnos/{$this->turno->id}/cerrar", ['efectivo_contado' => 15])->assertOk();
+        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 15])->assertCreated();
         $this->vender()->assertCreated();
     }
 

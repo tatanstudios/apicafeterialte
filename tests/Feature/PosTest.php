@@ -239,7 +239,9 @@ class PosTest extends TestCase
             ->assertJsonPath('status', 'SIN_PERMISO')
             ->assertJsonPath('permiso', 'pos.descuento.autorizar');
 
+        // El administrador vende en su propio turno (no entra al de otro)
         Sanctum::actingAs($admin, ['*'], 'sanctum');
+        $this->turno->update(['usuario_apertura_id' => $admin->id]);
         $this->vender($items, $this->efectivo(7), $global)
             ->assertCreated()
             ->assertJsonPath('venta.total', 7)
