@@ -33,6 +33,7 @@ class CajaApiController extends Controller
                 'id'         => $turno->id,
                 'abierto_at' => $turno->abierto_at->format('Y-m-d H:i'),
                 'usuario'    => $turno->usuarioApertura?->nombre,
+                'usuario_id' => $turno->usuario_apertura_id,
             ] : null,
         ];
     }
