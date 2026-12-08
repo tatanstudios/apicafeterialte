@@ -43,7 +43,7 @@ use Tests\TestCase;
  *  8. Devolución de 2 panes de la primera venta ($0.30 en efectivo, regresan al inventario).
  *  9. Cena del personal (consumo interno, $0.00): 2 huevos.
  * 10. Gasto de gas desde la caja: $2.00.
- * 11. Cierre: se cuentan $32.00 (esperado $32.20 → faltante $0.20).
+ * 11. Cierre: Ana escribe $32.00, pero sin «caja.contar_cierre» se cierra con el esperado ($32.20).
  */
 class DiaCompletoTest extends TestCase
 {
@@ -257,12 +257,13 @@ class DiaCompletoTest extends TestCase
         $tarjeta = collect($resumen['por_metodo'])->firstWhere('nombre', 'Tarjeta');
         $this->assertEquals(4.00, $tarjeta['neto'], 'La tarjeta del pastel anulado no cuenta');
 
-        // ── 11. Cierre con faltante ──
+        // ── 11. Cierre: la mesera no cuenta, se cierra con lo esperado ──
         $cierre = $this->postJson("/api/caja/turnos/{$turnoId}/cerrar", ['efectivo_contado' => 32.00])->assertOk()->json();
         $turno = TurnoCaja::find($turnoId);
         $this->assertSame('cerrado', $turno->estado);
         $this->assertEquals(32.20, (float) $turno->efectivo_esperado);
-        $this->assertEquals(-0.20, (float) $turno->diferencia);
+        $this->assertEquals(32.20, (float) $turno->efectivo_contado);
+        $this->assertEquals(0, (float) $turno->diferencia);
         $this->assertSame($ana->id, $turno->usuario_cierre_id);
 
         // Lista de compras: solo el limón quedó bajo su mínimo (14 < 20)
@@ -314,7 +315,7 @@ class DiaCompletoTest extends TestCase
         $this->assertCount(1, $cierres);
         $this->assertEquals(18.50, $cierres[0]['ventas']);
         $this->assertEquals(32.20, $cierres[0]['esperado']);
-        $this->assertEquals(-0.20, $cierres[0]['diferencia']);
+        $this->assertEquals(0, $cierres[0]['diferencia']);
 
         $resultados = $this->getJson('/api/reportes/resultados')->assertOk()->json('reporte.totales');
         $this->assertEquals(2.00, $resultados['gastos'], 'Utilidad estimada: ' . json_encode($resultados));

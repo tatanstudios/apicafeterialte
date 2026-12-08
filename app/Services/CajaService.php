@@ -34,10 +34,16 @@ class CajaService
         throw new NegocioException("La caja tiene abierto el turno de {$de}. Ciérralo y abre el tuyo para seguir.");
     }
 
-    /** Cierre ciego: quien no ve el historial de cierres no debe saber cuánto efectivo hay en caja. */
+    /**
+     * Cierre ciego: quien no ve el historial de cierres no debe saber cuánto efectivo hay en caja.
+     * No aplica a quien no cuenta al cerrar (sin «caja.contar_cierre»): cierra con lo esperado y lo ve.
+     */
     public static function ocultarEsperado(): bool
     {
-        return ConfiguracionNegocio::actual()->cierre_ciego && !auth()->user()?->can('caja.historial');
+        $usuario = auth()->user();
+        return ConfiguracionNegocio::actual()->cierre_ciego
+            && !$usuario?->can('caja.historial')
+            && (bool) $usuario?->can('caja.contar_cierre');
     }
 
     /** Si el usuario puede vender y registrar dinero en ese turno (el suyo, o el de otro con permiso). */
@@ -317,14 +323,20 @@ class CajaService
     /**
      * Cierra el turno: cuenta el efectivo, calcula la diferencia contra lo esperado
      * y guarda una foto de los totales para el historial.
+     * Con $usarEsperado (quien no tiene «caja.contar_cierre») no se cuenta: lo contado es lo esperado.
      */
-    public static function cerrar(TurnoCaja $turno, ?array $denominaciones, ?float $totalContado, int $usuarioId, ?string $observaciones = null): TurnoCaja
+    public static function cerrar(TurnoCaja $turno, ?array $denominaciones, ?float $totalContado, int $usuarioId, ?string $observaciones = null, bool $usarEsperado = false): TurnoCaja
     {
-        return DB::transaction(function () use ($turno, $denominaciones, $totalContado, $usuarioId, $observaciones) {
+        return DB::transaction(function () use ($turno, $denominaciones, $totalContado, $usuarioId, $observaciones, $usarEsperado) {
             $turno = TurnoCaja::whereKey($turno->id)->lockForUpdate()->first();
 
             if (!$turno->estaAbierto()) {
                 throw new NegocioException('El turno ya está cerrado');
+            }
+
+            if ($usarEsperado) {
+                $denominaciones = null;
+                $totalContado   = self::resumen($turno)['efectivo_esperado'];
             }
 
             $arqueo  = self::crearArqueo($turno, 'cierre', $denominaciones, $totalContado, $usuarioId, $observaciones);

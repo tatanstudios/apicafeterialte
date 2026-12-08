@@ -396,7 +396,15 @@ class TurnoApiController extends Controller
     // POST /caja/turnos/{turno}/cerrar
     public function cerrar(Request $request, TurnoCaja $turno)
     {
-        $validator = validator($request->all(), $this->reglasConteo(), $this->mensajesConteo());
+        // Sin «caja.contar_cierre» (el mesero) no escribe el efectivo contado: se cierra con lo esperado
+        // y lo que traiga la petición se ignora
+        $usarEsperado = !$request->user()->can('caja.contar_cierre');
+
+        $reglas = $this->reglasConteo();
+        if ($usarEsperado) {
+            $reglas['efectivo_contado'] = 'nullable';
+        }
+        $validator = validator($request->all(), $reglas, $this->mensajesConteo());
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }
@@ -407,6 +415,7 @@ class TurnoApiController extends Controller
             $request->filled('efectivo_contado') ? (float) $request->efectivo_contado : null,
             $request->user()->id, // lo cierra quien tiene la sesión
             $request->observaciones,
+            $usarEsperado,
         );
 
         AuditoriaService::registrar('caja', 'cerrar_turno', $turno, null, $this->formatoTurno($turno));

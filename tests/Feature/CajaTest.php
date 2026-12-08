@@ -393,6 +393,30 @@ class CajaTest extends TestCase
         $this->abrir(20)->assertCreated();
     }
 
+    // El mesero no escribe el efectivo contado al cerrar: el turno se cierra con lo esperado
+    public function test_mesero_cierra_con_el_efectivo_esperado(): void
+    {
+        $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        $this->abrir(50)->assertCreated();
+
+        // Lo que mande se ignora (ni monto ni billetes) y puede cerrar sin mandar nada
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 999, 'denominaciones' => ['20' => 9]])
+            ->assertOk()
+            ->assertJsonPath('turno.efectivo_contado', 50)
+            ->assertJsonPath('turno.diferencia', 0);
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('fondo_sugerido', 50);
+
+        $this->abrir(50)->assertCreated();
+        $this->cerrarTurno($this->turno()->id, [])->assertOk()->assertJsonPath('turno.efectivo_contado', 50);
+
+        // Con «caja.contar_cierre» sí cuenta
+        $this->actuarComo('cajero', ['caja_id' => $this->caja->id]);
+        $this->abrir(50)->assertCreated();
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 45])->assertOk()
+            ->assertJsonPath('turno.efectivo_contado', 45)
+            ->assertJsonPath('turno.diferencia', -5);
+    }
+
     // El mesero ve Ingreso y Egreso, pero cada uno (y anularlo) lo autoriza el administrador con su código
     public function test_mesero_necesita_codigo_del_admin_para_ingresos_y_egresos(): void
     {

@@ -47,6 +47,31 @@ class MonitorCajasTest extends TestCase
         $this->assertSame(1, TurnoCaja::where('estado', 'abierto')->count());
     }
 
+    // Desde el monitor el admin registra ingresos y egresos en el turno abierto de un mesero y ve todo su detalle
+    public function test_admin_opera_y_ve_el_turno_de_un_mesero(): void
+    {
+        $this->seed(CajaSeeder::class);
+        $caja = Caja::first();
+
+        $mesero = $this->actuarComo('mesero', ['nombre' => 'Ana', 'caja_id' => $caja->id]);
+        $turno = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $caja->id, 'fondo_inicial' => 50])->json('turno.id');
+
+        $this->actuarComo('admin', ['nombre' => 'Eduardo']);
+        $this->postJson("/api/caja/turnos/{$turno}/movimientos", ['tipo' => 'ingreso', 'monto' => 20, 'concepto' => 'Cambio del banco'])->assertCreated();
+        $this->postJson("/api/caja/turnos/{$turno}/movimientos", ['tipo' => 'egreso', 'monto' => 5, 'concepto' => 'Retiro del dueño'])->assertCreated();
+
+        $this->getJson("/api/caja/turnos/{$turno}")->assertOk()
+            ->assertJsonPath('turno.usuario_apertura', 'Ana')
+            ->assertJsonPath('resumen.efectivo_esperado', 65)
+            ->assertJsonCount(2, 'movimientos')
+            ->assertJsonStructure(['arqueos', 'registros', 'resumen' => ['consumo', 'por_metodo', 'ventas_por_usuario']]);
+        $this->getJson("/api/pos/ventas?turno_id={$turno}")->assertOk()->assertJsonPath('totales.cantidad', 0);
+
+        // El turno sigue siendo de Ana: los movimientos quedan a nombre de quien los registró
+        $this->assertSame($mesero->id, TurnoCaja::find($turno)->usuario_apertura_id);
+        $this->assertDatabaseHas('movimientos_caja', ['turno_id' => $turno, 'concepto' => 'Retiro del dueño', 'tipo' => 'egreso']);
+    }
+
     public function test_mesero_no_ve_el_monitor(): void
     {
         $this->actuarComo('mesero');
