@@ -147,6 +147,8 @@ class DiaCompletoTest extends TestCase
 
         // ── 1. Ana abre su turno ──
         $ana = $this->crearUsuario('mesero', ['nombre' => 'Ana', 'caja_id' => $this->caja->id]); // caja asignada por el admin
+        // Primer turno de la caja con fondo: el mesero necesita «caja.cambiar_fondo» (o el código del admin)
+        $ana->givePermissionTo('caja.cambiar_fondo');
         Sanctum::actingAs($ana, ['*'], 'sanctum');
         $turnoId = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 20])
             ->assertSuccessful()->json('turno.id');

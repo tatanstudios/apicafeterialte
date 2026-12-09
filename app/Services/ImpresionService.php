@@ -87,7 +87,7 @@ class ImpresionService
                 'cantidad'    => (float) $d->cantidad,
                 'unidad'      => $d->unidad,
                 'notas'       => $d->extras ?? [],
-            ])->all(), ['numero' => $venta->numero, 'lugar' => 'Mostrador', 'cuenta' => $venta->cliente?->nombre],
+            ])->all(), ['numero' => $venta->numero, 'lugar' => 'Mostrador', 'cuenta' => $venta->cliente?->nombre, 'para_llevar' => true],
                 'venta', $venta->id, $usuarioId, $impresora));
         }
 
@@ -150,6 +150,7 @@ class ImpresionService
             'numero' => $comanda->numero,
             'area'   => $comanda->area?->nombre,
             'lugar'  => self::lugar($terminal),
+            'para_llevar' => self::paraLlevar($terminal),
             'cuenta' => $cuenta,
             'extra'  => $comanda->notas ? ["Nota: {$comanda->notas}"] : [],
             'marca'  => $reimpresion ? 'COPIA' : 'ORIGINAL',
@@ -161,6 +162,15 @@ class ImpresionService
         return $impresora
             ? [self::enviar($impresora, self::comanda($items, $impresora, $datos), 'comanda', 'comanda', $comanda->id, $usuarioId)]
             : [];
+    }
+
+    /**
+     * La comanda dice PARA LLEVAR en lo que se pide en la caja: pedidos de mostrador
+     * (terminal tipo caja) y terminales del mapa en la zona «Mostrador» (p. ej. CAJA 1).
+     */
+    public static function paraLlevar(\App\Models\Terminal $terminal): bool
+    {
+        return $terminal->tipo === 'caja' || mb_strtolower(trim((string) $terminal->zona)) === 'mostrador';
     }
 
     // "Mesa: MESA 1" para las mesas, "Mostrador" para los pedidos de caja
@@ -211,6 +221,7 @@ class ImpresionService
                         'numero'    => $comanda->numero,
                         'area'      => $comanda->area?->nombre,
                         'lugar'     => self::lugar($terminal),
+                        'para_llevar' => self::paraLlevar($terminal),
                         'extra'     => $extra,
                         'cancelado' => true,
                         'marca'     => 'CANCELADO',
@@ -587,6 +598,11 @@ class ImpresionService
         if (!empty($datos['area'])) {
             $doc->avanzar()->negrita()->grande(true, false);
             $parrafo('** ' . mb_strtoupper($datos['area']) . ' **', $ancho);
+            $doc->normal();
+        }
+        if (!empty($datos['para_llevar'])) {
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** PARA LLEVAR **', $ancho);
             $doc->normal();
         }
         if (!empty($datos['cancelado'])) {

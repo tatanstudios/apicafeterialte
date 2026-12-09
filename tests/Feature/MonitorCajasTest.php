@@ -54,6 +54,8 @@ class MonitorCajasTest extends TestCase
         $caja = Caja::first();
 
         $mesero = $this->actuarComo('mesero', ['nombre' => 'Ana', 'caja_id' => $caja->id]);
+        // Primer turno de la caja con fondo: el mesero necesita «caja.cambiar_fondo» (o el código del admin)
+        $mesero->givePermissionTo('caja.cambiar_fondo');
         $turno = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $caja->id, 'fondo_inicial' => 50])->json('turno.id');
 
         $this->actuarComo('admin', ['nombre' => 'Eduardo']);

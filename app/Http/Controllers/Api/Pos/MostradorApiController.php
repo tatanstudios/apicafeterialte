@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\Pos;
 use App\Exceptions\NegocioException;
 use App\Http\Controllers\Api\Mesas\MesaApiController;
 use App\Http\Controllers\Controller;
+use App\Models\Caja;
 use App\Models\Orden;
 use App\Models\OrdenItem;
 use App\Models\OrdenTicket;
 use App\Models\Terminal;
+use App\Services\AuditoriaService;
 use App\Services\ImpresionService;
 use App\Services\OrdenService;
 use Illuminate\Http\Request;
@@ -52,10 +54,38 @@ class MostradorApiController extends Controller
         return $validator->validated();
     }
 
+    /**
+     * Terminal de mostrador de la caja. La primera vez que una caja usa la venta rápida se
+     * crea sola ("Mostrador <caja>"), así no hay que configurarla a mano por cada caja.
+     * Si existe pero la desactivaron a propósito, no se revive.
+     */
     private static function terminalDe(int $cajaId): Terminal
     {
-        return Terminal::where('tipo', 'caja')->where('caja_id', $cajaId)->where('activo', true)->first()
-            ?? throw new NegocioException('Esta caja no tiene terminal de mostrador activa: créala en Mesas → Terminales (tipo caja)');
+        $buscar = fn () => Terminal::where('tipo', 'caja')->where('caja_id', $cajaId)
+            ->orderByDesc('activo')->orderBy('id')->first();
+
+        // Candado: dos pedidos a la vez de una caja nueva no crean dos terminales
+        $terminal = $buscar() ?? Cache::lock("mostrador:terminal:{$cajaId}", 10)->block(5, function () use ($buscar, $cajaId) {
+            if ($existente = $buscar()) {
+                return $existente;
+            }
+            $caja = Caja::findOrFail($cajaId);
+            $terminal = Terminal::create([
+                'nombre'  => mb_substr("Mostrador {$caja->nombre}", 0, 60),
+                'tipo'    => 'caja',
+                'zona'    => 'Mostrador',
+                'caja_id' => $caja->id,
+                'activo'  => true,
+                'orden'   => (int) Terminal::max('orden') + 1,
+            ]);
+            AuditoriaService::registrar('mesas', 'crear_terminal', $terminal, null, $terminal->toArray());
+            return $terminal;
+        });
+
+        if (!$terminal->activo) {
+            throw new NegocioException("La terminal de mostrador «{$terminal->nombre}» está desactivada: actívala en Configuración → Mesas");
+        }
+        return $terminal;
     }
 
     /** Pedidos con algo por cobrar de la orden abierta de la terminal (más antiguos primero) */

@@ -239,7 +239,13 @@ class TurnoApiController extends Controller
 
         // Abrir con otro monto (ej. el dueño se llevó dinero sin registrarlo) pide explicar por qué
         // y, a quien no tiene «caja.cambiar_fondo» (el mesero), el código de seguridad del administrador
+        // La primera vez de la caja (no hay turno anterior) el fondo base es $0: el mesero no
+        // abre con el monto que quiera sin el código del administrador
         $autorizoFondo = null;
+        if ($queQuedo === null && abs($fondo) >= 0.005) {
+            $autorizoFondo = AutorizacionService::autorizar($request->user(), 'caja.cambiar_fondo',
+                'Es el primer turno de esta caja. Abrir con fondo inicial necesita el código de seguridad del administrador');
+        }
         if ($queQuedo !== null && abs($fondo - $queQuedo) >= 0.005) {
             if (!trim((string) $request->observaciones)) {
                 return response()->json([

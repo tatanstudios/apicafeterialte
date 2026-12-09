@@ -491,6 +491,12 @@ class MesasTest extends TestCase
         $this->assertStringNotContainsString('Sándwich', $tickets['barra']['texto']);
         $this->assertStringNotContainsString('Pan francés', $tickets['cocina']['texto'] . $tickets['barra']['texto']);
         $this->assertStringContainsString('Mesa: ', $tickets['barra']['texto']);
+        $this->assertStringNotContainsString('PARA LLEVAR', $tickets['barra']['texto']);
+        // Una terminal del mapa en la zona «Mostrador» (CAJA 1 como mesa) también es para llevar
+        $mesaMostrador = \App\Models\Terminal::find(\App\Models\Orden::find($orden)->terminal_id);
+        $this->assertFalse(\App\Services\ImpresionService::paraLlevar($mesaMostrador));
+        $mesaMostrador->zona = 'Mostrador';
+        $this->assertTrue(\App\Services\ImpresionService::paraLlevar($mesaMostrador));
         $this->assertStringContainsString('Ticket 1', $tickets['barra']['texto']);
         $this->assertStringContainsString('CANT  DESCRIPCIÓN', $tickets['barra']['texto']);
         $this->assertStringNotContainsString('Mesero:', $tickets['barra']['texto']); // igual al formato del negocio
@@ -1042,6 +1048,25 @@ class MesasTest extends TestCase
         ]);
     }
 
+    public function test_la_caja_sin_terminal_de_mostrador_la_crea_sola(): void
+    {
+        $this->actuarComo('cajero');
+        Terminal::where('tipo', 'caja')->delete();
+
+        $this->getJson("/api/mostrador/pedidos?caja_id={$this->caja->id}")->assertOk();
+        $this->getJson("/api/mostrador/pedidos?caja_id={$this->caja->id}")->assertOk();
+
+        $terminales = Terminal::where('tipo', 'caja')->where('caja_id', $this->caja->id)->get();
+        $this->assertCount(1, $terminales);
+        $this->assertSame("Mostrador {$this->caja->nombre}", $terminales[0]->nombre);
+        $this->assertTrue($terminales[0]->activo);
+
+        // Desactivada a propósito: no se revive ni se crea otra
+        $terminales[0]->update(['activo' => false]);
+        $this->getJson("/api/mostrador/pedidos?caja_id={$this->caja->id}")->assertStatus(422);
+        $this->assertSame(1, Terminal::where('tipo', 'caja')->count());
+    }
+
     public function test_pedido_de_mostrador_envia_la_comanda_y_se_cobra_despues(): void
     {
         $transporte = $this->impresoraFalsa();
@@ -1058,6 +1083,7 @@ class MesasTest extends TestCase
         $this->assertCount(1, $transporte->enviados);
         $this->assertStringContainsString('Juan', $transporte->enviados[0]);
         $this->assertStringContainsString('#000001', $transporte->enviados[0]);
+        $this->assertStringContainsString('PARA LLEVAR', $transporte->enviados[0]);
 
         // Reintento del mismo envío: no duplica
         $this->pedidoMostrador('Juan', [['producto_id' => $this->sandwich->id, 'cantidad' => 1]], $uuid)->assertOk();

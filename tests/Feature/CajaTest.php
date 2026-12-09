@@ -77,6 +77,8 @@ class CajaTest extends TestCase
     public function test_cada_empleado_entra_con_su_usuario_y_el_turno_queda_a_su_nombre(): void
     {
         $ana = $this->actuarComo('mesero', ['nombre' => 'Ana', 'caja_id' => $this->caja->id]);
+        // Primer turno de la caja con fondo: el mesero necesita «caja.cambiar_fondo» (o el código del admin)
+        $ana->givePermissionTo('caja.cambiar_fondo');
 
         // El turno es de quien inició sesión
         $this->abrir(50)->assertCreated()->assertJsonPath('turno.usuario_apertura', 'Ana');
@@ -372,7 +374,9 @@ class CajaTest extends TestCase
     {
         $admin = $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
         $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
-        $this->abrir(50)->assertCreated();
+        // Primer turno de la caja: el mesero no elige el fondo; abre en $0 o con el código del admin
+        $this->abrir(50)->assertStatus(403)->assertJsonPath('permiso', 'caja.cambiar_fondo');
+        $this->abrir(0)->assertCreated()->assertJsonPath('turno.fondo_inicial', 0);
         $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 78])->assertOk();
 
         // Otro monto, aun explicando por qué: hace falta la autorización
@@ -396,7 +400,7 @@ class CajaTest extends TestCase
     // El mesero no escribe el efectivo contado al cerrar: el turno se cierra con lo esperado
     public function test_mesero_cierra_con_el_efectivo_esperado(): void
     {
-        $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        $this->actuarComo('mesero', ['caja_id' => $this->caja->id])->givePermissionTo('caja.cambiar_fondo');
         $this->abrir(50)->assertCreated();
 
         // Lo que mande se ignora (ni monto ni billetes) y puede cerrar sin mandar nada
@@ -422,6 +426,8 @@ class CajaTest extends TestCase
     {
         $this->crearUsuario('admin', ['nombre' => 'Eduardo', 'codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
         $mesero = $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        // Primer turno de la caja con fondo: el mesero necesita «caja.cambiar_fondo» (o el código del admin)
+        $mesero->givePermissionTo('caja.cambiar_fondo');
         $this->assertFalse($mesero->can('caja.movimientos'));
         $this->assertTrue($mesero->can('caja.pedir_movimientos')); // con él ve los botones
         $this->abrir(50)->assertCreated();
@@ -451,6 +457,8 @@ class CajaTest extends TestCase
     {
         $this->crearUsuario('admin', ['codigo_seguridad' => \Illuminate\Support\Facades\Hash::make('987654')]);
         $mesero = $this->actuarComo('mesero', ['caja_id' => $this->caja->id]);
+        // Primer turno de la caja con fondo: el mesero necesita «caja.cambiar_fondo» (o el código del admin)
+        $mesero->givePermissionTo('caja.cambiar_fondo');
         $this->abrir(50)->assertCreated();
         \Spatie\Permission\Models\Role::findByName('mesero', 'api')->revokePermissionTo('caja.pedir_movimientos');
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();

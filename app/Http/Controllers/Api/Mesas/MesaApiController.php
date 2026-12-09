@@ -74,6 +74,7 @@ class MesaApiController extends Controller
             'orden_id'     => $c->orden_id,
             'terminal'     => $c->orden->terminal->nombre,
             'terminal_tipo' => $c->orden->terminal->tipo,
+            'para_llevar'  => ImpresionService::paraLlevar($c->orden->terminal),
             // La cuenta ("Ticket 1", "Juan") cuando toda la comanda es de una sola, como en el ticket térmico
             'cuenta'       => ($cuentas = $c->items->pluck('ticket_id')->unique())->count() === 1
                 ? \App\Models\OrdenTicket::find($cuentas->first())?->nombre : null,
