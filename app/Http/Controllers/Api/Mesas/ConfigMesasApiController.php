@@ -31,14 +31,15 @@ class ConfigMesasApiController extends Controller
     {
         return response()->json([
             'success'    => 1,
-            'terminales' => Terminal::with('caja:id,nombre')->orderBy('orden')->orderBy('nombre')->get()->map(fn (Terminal $t) => [
+            // Solo mesas: la terminal de venta rápida de cada caja se crea sola y no se configura
+            'terminales' => Terminal::with('caja:id,nombre')->where('tipo', 'mesa')->orderBy('orden')->orderBy('nombre')->get()->map(fn (Terminal $t) => [
                 ...$t->only(['id', 'nombre', 'tipo', 'zona', 'capacidad', 'orden', 'caja_id', 'activo']),
                 'caja'    => $t->caja?->nombre,
                 'ocupada' => Orden::where('terminal_id', $t->id)->where('estado', 'abierta')->exists(),
                 // Con alguna orden (abierta, cobrada o anulada) ya no se borra: se desactiva
                 'usada'   => Orden::where('terminal_id', $t->id)->exists(),
             ]),
-            'zonas'      => Terminal::whereNotNull('zona')->distinct()->orderBy('zona')->pluck('zona'),
+            'zonas'      => Terminal::where('tipo', 'mesa')->whereNotNull('zona')->distinct()->orderBy('zona')->pluck('zona'),
         ]);
     }
 

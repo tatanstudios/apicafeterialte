@@ -151,7 +151,8 @@ class MesaApiController extends Controller
     {
         $terminales = Terminal::with(['ordenAbierta.tickets', 'ordenAbierta.usuario:id,nombre',
             'ordenAbierta.items' => fn ($q) => $q->where('estado', '!=', 'cancelado')])
-            ->where('activo', true)->orderBy('orden')->orderBy('nombre')->get();
+            // Solo mesas: la terminal de venta rápida de cada caja es interna (se entra con «Venta rápida»)
+            ->where('activo', true)->where('tipo', 'mesa')->orderBy('orden')->orderBy('nombre')->get();
 
         return response()->json([
             'success'    => 1,

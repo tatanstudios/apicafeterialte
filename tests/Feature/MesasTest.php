@@ -781,7 +781,8 @@ class MesasTest extends TestCase
         // La tablet manda la capacidad vacía como null: queda la de la base (4)
         $this->postJson('/api/mesas/config/terminales', ['nombre' => 'TERRAZA 2', 'tipo' => 'mesa', 'zona' => 'Terraza', 'capacidad' => null])->assertCreated();
         $this->assertSame(4, (int) \App\Models\Terminal::where('nombre', 'TERRAZA 2')->value('capacidad'));
-        $this->getJson('/api/mesas/config/terminales')->assertJsonFragment(['zonas' => ['Mostrador', 'Salón', 'Terraza']]);
+        $this->getJson('/api/mesas/config/terminales')->assertJsonFragment(['zonas' => ['Salón', 'Terraza']]) // la de venta rápida (zona Mostrador) no se lista
+            ->assertJsonMissing(['tipo' => 'caja']);
 
         $this->actuarComo('cajero');
         $this->getJson('/api/mesas/config/terminales')->assertStatus(403);
