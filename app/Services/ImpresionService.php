@@ -306,6 +306,117 @@ class ImpresionService
     }
 
     /**
+     * Ticket de un gasto: número, categoría, descripción, monto y de dónde salió el dinero.
+     */
+    public static function imprimirGasto(\App\Models\Gasto $gasto, ?int $cajaId, ?int $usuarioId, bool $copia = false): TrabajoImpresion
+    {
+        $gasto->loadMissing('turno:id,caja_id');
+        $impresora = self::impresoraDeTickets($cajaId ?? $gasto->turno?->caja_id);
+        if (!$impresora) {
+            throw new NegocioException('No hay impresora de tickets configurada para esta caja');
+        }
+
+        return self::enviar($impresora, self::gasto($gasto, $impresora, $copia), 'gasto', 'gasto', $gasto->id, $usuarioId);
+    }
+
+    public static function gasto(\App\Models\Gasto $gasto, Impresora $impresora, bool $copia = false): EscPos
+    {
+        $negocio = ConfiguracionNegocio::actual();
+        $gasto->loadMissing(['categoria:id,nombre', 'proveedor:id,nombre', 'metodoPago:id,nombre', 'usuario:id,nombre', 'turno.caja:id,nombre']);
+        $dinero = fn ($v) => '$' . number_format((float) $v, 2);
+
+        $doc = new EscPos($impresora->ancho_caracteres);
+        $doc->alinear('centro')->negrita()->linea($negocio->nombre)
+            ->grande(true, false)->linea('GASTO ' . $gasto->numero)->normal();
+        if ($copia) {
+            $doc->linea('** COPIA **');
+        }
+        if ($gasto->anulado) {
+            $doc->negrita()->linea('** ANULADO **')->normal();
+        }
+        $doc->alinear('izquierda')->separador()
+            ->columnas('Fecha', $gasto->created_at?->format('d-m-Y H:i') ?? $gasto->fecha?->format('d-m-Y'))
+            ->columnas('Categoría', $gasto->categoria?->nombre ?? '');
+        if ($gasto->proveedor) {
+            $doc->columnas('Proveedor', $gasto->proveedor->nombre);
+        }
+        if ($gasto->numero_documento) {
+            $doc->columnas('Documento', $gasto->numero_documento);
+        }
+        $doc->columnas('Registró', $gasto->usuario?->nombre ?? '')->separador();
+        if ($gasto->descripcion) {
+            $doc->parrafo($gasto->descripcion)->separador();
+        }
+
+        $doc->negrita()->grande(true, false)->columnas('TOTAL', $dinero($gasto->monto))->normal()
+            ->columnas('Pago', $gasto->origen === 'caja'
+                ? ($gasto->metodoPago?->nombre ?? 'Efectivo') . ' de ' . ($gasto->turno?->caja?->nombre ?? 'caja')
+                : 'Fuera de caja' . ($gasto->metodoPago ? ' · ' . $gasto->metodoPago->nombre : ''));
+        if ($gasto->referencia) {
+            $doc->columnas('Referencia', $gasto->referencia);
+        }
+
+        return $doc->alinear('centro')->separador()->linea('Comprobante interno de gasto');
+    }
+
+    /**
+     * Ticket de una compra (lo comprado, el total y de dónde salió el dinero). Lo pide quien
+     * la registró en la tablet para dejarlo con la factura del proveedor.
+     */
+    public static function imprimirCompra(\App\Models\Compra $compra, ?int $cajaId, ?int $usuarioId, bool $copia = false): TrabajoImpresion
+    {
+        $impresora = self::impresoraDeTickets($cajaId);
+        if (!$impresora) {
+            throw new NegocioException('No hay impresora de tickets configurada para esta caja');
+        }
+
+        return self::enviar($impresora, self::compra($compra, $impresora, $copia), 'compra', 'compra', $compra->id, $usuarioId);
+    }
+
+    public static function compra(\App\Models\Compra $compra, Impresora $impresora, bool $copia = false): EscPos
+    {
+        $negocio = ConfiguracionNegocio::actual();
+        $compra->loadMissing(['detalles.producto:id,nombre', 'detalles.unidad:id,nombre,abreviatura', 'proveedor:id,nombre', 'usuario:id,nombre']);
+        $dinero = fn ($v) => '$' . number_format((float) $v, 2);
+        $cantidad = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
+        $documentos = ['factura' => 'Factura', 'ccf' => 'Crédito fiscal', 'ticket' => 'Ticket', 'otro' => 'Otro'];
+        $pago = \App\Models\PagoProveedor::with('turno.caja:id,nombre')
+            ->whereHas('detalles.cuenta', fn ($q) => $q->where('compra_id', $compra->id))
+            ->where('anulado', false)->first();
+
+        $doc = new EscPos($impresora->ancho_caracteres);
+        $doc->alinear('centro')->negrita()->linea($negocio->nombre)
+            ->grande(true, false)->linea('COMPRA ' . $compra->numero)->normal();
+        if ($copia) {
+            $doc->linea('** COPIA **');
+        }
+        if ($compra->estado === 'anulada') {
+            $doc->negrita()->linea('** ANULADA **')->normal();
+        }
+        $doc->alinear('izquierda')->separador()
+            ->columnas('Fecha', $compra->created_at?->format('d-m-Y H:i') ?? $compra->fecha?->format('d-m-Y'))
+            ->columnas('Proveedor', $compra->proveedor?->nombre ?? 'Sin proveedor')
+            ->columnas('Documento', trim(($documentos[$compra->tipo_documento] ?? $compra->tipo_documento) . ' ' . ($compra->numero_documento ?? '')))
+            ->columnas('Registró', $compra->usuario?->nombre ?? '')
+            ->separador();
+
+        foreach ($compra->detalles as $d) {
+            $unidad = $d->unidad?->abreviatura ?: ($d->unidad?->nombre ?? '');
+            $doc->linea($d->producto?->nombre ?? 'Producto')
+                ->columnas('  ' . $cantidad($d->cantidad) . ($unidad ? " {$unidad}" : ''), $dinero($d->subtotal));
+        }
+
+        $doc->separador()->negrita()->grande(true, false)->columnas('TOTAL', $dinero($compra->total))->normal();
+        if ($compra->condicion === 'credito') {
+            $doc->columnas('Pago', 'Crédito');
+        } elseif ($pago) {
+            $doc->columnas('Pago', $pago->origen === 'caja' ? 'Efectivo de ' . ($pago->turno?->caja?->nombre ?? 'caja') : 'Fuera de caja');
+        }
+
+        return $doc->alinear('centro')->separador()->linea('Comprobante interno de compra');
+    }
+
+    /**
      * Prueba del ticket de producción con datos de ejemplo (Mesa 1, Ice latte con extras).
      * Usa el mismo comanda() que cocina y barra: lo que se vea aquí es lo que sale de verdad.
      */

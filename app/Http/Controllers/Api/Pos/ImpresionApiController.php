@@ -81,6 +81,22 @@ class ImpresionApiController extends Controller
         return $this->resultado(ImpresionService::imprimirComandasPedido($pedido, $request->user()->id));
     }
 
+    // POST /impresion/gastos/{gasto}  {caja_id?, copia?}
+    public function gasto(Request $request, \App\Models\Gasto $gasto)
+    {
+        $request->validate(['caja_id' => 'nullable|integer|exists:cajas,id', 'copia' => 'nullable|boolean']);
+
+        return $this->resultado([ImpresionService::imprimirGasto($gasto, $request->integer('caja_id') ?: null, $request->user()->id, $request->boolean('copia'))]);
+    }
+
+    // POST /impresion/compras/{compra}  {caja_id?, copia?}
+    public function compra(Request $request, \App\Models\Compra $compra)
+    {
+        $request->validate(['caja_id' => 'nullable|integer|exists:cajas,id', 'copia' => 'nullable|boolean']);
+
+        return $this->resultado([ImpresionService::imprimirCompra($compra, $request->integer('caja_id') ?: null, $request->user()->id, $request->boolean('copia'))]);
+    }
+
     // POST /impresion/turnos/{turno}  {caja_id?}
     public function turno(Request $request, TurnoCaja $turno)
     {

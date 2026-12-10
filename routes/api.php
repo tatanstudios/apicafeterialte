@@ -269,6 +269,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::post('/impresion/ventas/{venta}', [ImpresionApiController::class, 'venta'])->middleware('permission:pos.vender|pos.historial');
     Route::get('/impresion/offline', [ImpresionApiController::class, 'offline'])->middleware('permission:pos.vender');
     Route::post('/impresion/pedidos/{pedido}/comandas', [ImpresionApiController::class, 'comandasPedido'])->middleware('permission:pos.precuentas');
+    Route::post('/impresion/gastos/{gasto}', [ImpresionApiController::class, 'gasto'])->middleware('permission:gastos.ver|gastos.registrar');
+    Route::post('/impresion/compras/{compra}', [ImpresionApiController::class, 'compra'])->middleware('permission:compras.ver|compras.gestionar');
     Route::post('/impresion/turnos/{turno}', [ImpresionApiController::class, 'turno'])->middleware('permission:caja.cerrar|caja.historial|caja.arqueo');
     // Quien abre el cajón confirma con su propio PIN (se revisa en el controlador)
     Route::post('/impresion/cajon', [ImpresionApiController::class, 'cajon'])->middleware('permission:caja.movimientos|pos.vender');
@@ -392,6 +394,7 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::post('/mesas/items/{item}/dividir', [MesaApiController::class, 'dividir']);
         Route::put('/mesas/tickets/{ticket}', [MesaApiController::class, 'renombrarTicket']);
         Route::delete('/mesas/tickets/{ticket}', [MesaApiController::class, 'eliminarTicket']);
+        Route::post('/mesas/tickets/{ticket}/mesa', [MesaApiController::class, 'moverTicketAMesa']);
         // Cocina y barra trabajan con su ticket impreso: desde la mesa se reimprime o se marca entregada
         Route::post('/mesas/comandas/{comanda}/entregar', [MesaApiController::class, 'entregarComanda']);
         Route::post('/mesas/comandas/{comanda}/imprimir', [MesaApiController::class, 'imprimirComanda']);

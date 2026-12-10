@@ -924,6 +924,74 @@ class OrdenService
     }
 
     /**
+     * Pasa UNA cuenta (con lo que tenga sin cobrar) a otra mesa. Si la mesa está libre se abre
+     * su orden; si está ocupada, la cuenta se suma a las de esa mesa. Las comandas que solo
+     * tienen productos de esta cuenta se van con ella (cocina sigue con el mismo ticket).
+     * La mesa de origen se queda con sus otras cuentas.
+     */
+    public static function moverTicket(OrdenTicket $ticket, Terminal $destino, Administrador $usuario): Orden
+    {
+        if (!$destino->activo || $destino->tipo === 'caja') {
+            throw new NegocioException('No se puede pasar la cuenta a esa terminal');
+        }
+
+        try {
+            return DB::transaction(function () use ($ticket, $destino, $usuario) {
+                $origen = self::bloquear($ticket->orden);
+                $ticket = OrdenTicket::whereKey($ticket->id)->lockForUpdate()->first();
+
+                if ($origen->terminal_id === $destino->id) {
+                    throw new NegocioException("La cuenta ya está en {$destino->nombre}");
+                }
+                if ($ticket->estado !== 'abierto') {
+                    throw new NegocioException("{$ticket->nombre} ya está pagada: no se puede mover");
+                }
+                if (OrdenItem::where('ticket_id', $ticket->id)->whereNotNull('venta_id')->exists()) {
+                    throw new NegocioException("{$ticket->nombre} ya tiene productos cobrados: cobra el resto o mueve sus productos a otra cuenta");
+                }
+                if (OrdenTicket::where('orden_id', $origen->id)->where('estado', 'abierto')->count() < 2) {
+                    throw new NegocioException('Es la única cuenta de la mesa: usa «Cambiar de mesa» para pasar la mesa completa');
+                }
+
+                $orden = Orden::where('terminal_id', $destino->id)->where('estado', 'abierta')->lockForUpdate()->first()
+                    ?? Orden::create([
+                        'uuid'        => (string) Str::uuid(),
+                        'numero'      => CorrelativoService::siguiente('orden', 'O'),
+                        'terminal_id' => $destino->id,
+                        'estado'      => 'abierta',
+                        'usuario_id'  => $usuario->id,
+                        'abierta_at'  => now(),
+                        'enviada_at'  => $origen->enviada_at,
+                    ]);
+
+                $nombre = $ticket->nombre;
+                if (OrdenTicket::where('orden_id', $orden->id)->where('nombre', $nombre)->exists()) {
+                    $nombre = mb_substr("{$nombre} ({$origen->terminal->nombre})", 0, 60);
+                }
+                $ticket->update([
+                    'orden_id' => $orden->id,
+                    'nombre'   => $nombre,
+                    'posicion' => (int) OrdenTicket::where('orden_id', $orden->id)->max('posicion') + 1,
+                ]);
+                OrdenItem::where('ticket_id', $ticket->id)->update(['orden_id' => $orden->id]);
+
+                // Las comandas que quedaron solo con productos de esta cuenta se van con ella
+                Comanda::where('orden_id', $origen->id)
+                    ->whereHas('items', fn ($q) => $q->where('ticket_id', $ticket->id))
+                    ->whereDoesntHave('items', fn ($q) => $q->where('orden_id', $origen->id))
+                    ->update(['orden_id' => $orden->id]);
+
+                AuditoriaService::registrar('mesas', 'mover_cuenta', $orden, ['terminal' => $origen->terminal->nombre, 'orden' => $origen->numero],
+                    ['terminal' => $destino->nombre, 'orden' => $orden->numero, 'cuenta' => $nombre], "Cuenta {$nombre}", $usuario->id);
+
+                return $orden;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw new NegocioException("{$destino->nombre} se acaba de abrir en otra tablet: intenta de nuevo");
+        }
+    }
+
+    /**
      * Al anular una venta que salió de una orden, sus productos vuelven a
      * quedar por cobrar. Si la orden se había cerrado y la mesa sigue libre,
      * se reabre.

@@ -63,6 +63,24 @@ class GastosTest extends TestCase
         $this->assertDatabaseHas('auditorias', ['modulo' => 'gastos', 'accion' => 'registrar']);
     }
 
+    public function test_el_ticket_de_gasto_sale_con_numero_monto_y_caja(): void
+    {
+        $this->actuarComo('cajero');
+        \App\Models\Impresora::create([
+            'alias' => 'Star mostrador', 'conexion' => 'dispositivo', 'ip_impresora' => '192.168.1.69', 'puerto' => 9100,
+            'tipo_impresion' => 'escpos', 'ancho_caracteres' => 48, 'uso' => 'ambos', 'activo' => true, 'predeterminada' => true,
+            'cash_drawer' => 'ninguno',
+        ]);
+
+        $id = $this->gasto()->assertCreated()->json('gasto.id');
+        $this->postJson("/api/impresion/gastos/{$id}", ['caja_id' => $this->caja->id])->assertOk()->assertJsonPath('en_cola', 1);
+
+        $bytes = \App\Services\ImpresionService::gasto(Gasto::find($id), \App\Models\Impresora::first())->bytes();
+        $this->assertStringContainsString('GASTO G-000001', $bytes);
+        $this->assertStringContainsString('$18.50', $bytes);
+        $this->assertStringContainsString('cilindro de gas', $bytes);
+    }
+
     public function test_gasto_desde_caja_no_supera_el_efectivo_ni_sin_turno(): void
     {
         $usuario = $this->actuarComo('admin');

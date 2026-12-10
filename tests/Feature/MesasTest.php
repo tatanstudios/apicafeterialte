@@ -13,6 +13,7 @@ use App\Models\MetodoPago;
 use App\Models\Modificador;
 use App\Models\Orden;
 use App\Models\OrdenItem;
+use App\Models\OrdenTicket;
 use App\Models\Producto;
 use App\Models\Receta;
 use App\Models\ConfiguracionNegocio;
@@ -704,6 +705,35 @@ class MesasTest extends TestCase
             ->assertJsonPath('message', 'MESA 2 está ocupada');
         $this->postJson("/api/mesas/ordenes/{$orden}/trasladar", ['terminal_id' => $mesa3->id])->assertOk()
             ->assertJsonPath('orden.terminal.nombre', 'MESA 3');
+    }
+
+    public function test_mover_una_cuenta_a_otra_mesa(): void
+    {
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        $juan = $this->postJson("/api/mesas/ordenes/{$orden}/tickets", ['nombre' => 'Juan'])->assertCreated()->json('ticket_id');
+        $this->agregar($orden, [['producto_id' => $this->pan->id, 'cantidad' => 1]]);
+        $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]], $juan);
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+        $mesa3 = Terminal::where('nombre', 'MESA 3')->first();
+
+        // Mesa libre: se abre su orden con la cuenta de Juan
+        $this->postJson("/api/mesas/tickets/{$juan}/mesa", ['terminal_id' => $mesa3->id])->assertOk()
+            ->assertJsonPath('message', 'Juan pasó a MESA 3');
+        $nueva = Orden::where('terminal_id', $mesa3->id)->where('estado', 'abierta')->first();
+        $this->assertNotNull($nueva);
+        $this->assertSame($nueva->id, OrdenItem::where('ticket_id', $juan)->value('orden_id'));
+        $this->assertSame(1, OrdenItem::where('orden_id', $orden)->count());            // el pan se queda
+        $this->assertSame(1, $nueva->tickets()->count());                               // sin «Ticket 1» vacío
+
+        // Ya es la única cuenta de MESA 3: se pasa la mesa completa, no la cuenta
+        $this->postJson("/api/mesas/tickets/{$juan}/mesa", ['terminal_id' => $this->mesa1->id])->assertStatus(422)
+            ->assertJsonPath('message', 'Es la única cuenta de la mesa: usa «Cambiar de mesa» para pasar la mesa completa');
+
+        // Mesa ocupada: la cuenta se suma a las suyas
+        $otra = $this->postJson("/api/mesas/ordenes/{$nueva->id}/tickets", ['nombre' => 'Ana'])->assertCreated()->json('ticket_id');
+        $this->postJson("/api/mesas/tickets/{$otra}/mesa", ['terminal_id' => $this->mesa1->id])->assertOk();
+        $this->assertSame($orden, OrdenTicket::find($otra)->orden_id);
     }
 
     // ── Configuración y permisos ──────────────────────────────

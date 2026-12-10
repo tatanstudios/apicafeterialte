@@ -579,6 +579,24 @@ class MesaApiController extends Controller
         return response()->json(['success' => 1, 'message' => "Orden pasada a {$orden->terminal->nombre}", 'orden' => self::formatoOrden($orden)]);
     }
 
+    // POST /mesas/tickets/{ticket}/mesa {terminal_id}: pasa solo esa cuenta a otra mesa
+    public function moverTicketAMesa(Request $request, OrdenTicket $ticket)
+    {
+        [$datos, $error] = $this->validar($request, ['terminal_id' => 'required|integer|exists:terminales,id']);
+        if ($error) return $error;
+
+        $destino = Terminal::find($datos['terminal_id']);
+        $origen = $ticket->orden;
+        $nueva = OrdenService::moverTicket($ticket, $destino, $request->user());
+
+        return response()->json([
+            'success' => 1,
+            'message' => "{$ticket->fresh()->nombre} pasó a {$destino->nombre}",
+            'orden'   => self::formatoOrden($origen->fresh()),
+            'destino' => ['orden_id' => $nueva->id, 'terminal_id' => $destino->id],
+        ]);
+    }
+
     // POST /mesas/comandas/{comanda}/entregar
     public function entregarComanda(Comanda $comanda)
     {

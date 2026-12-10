@@ -182,6 +182,31 @@ class ComprasTest extends TestCase
         $this->assertSame('pagada', CuentaPagar::first()->estado);
     }
 
+    public function test_el_ticket_de_compra_sale_con_numero_productos_y_de_donde_salio_el_dinero(): void
+    {
+        $this->actuarComo('cajero')->givePermissionTo(['compras.gestionar', 'compras.completa']);
+        \App\Models\Impresora::create([
+            'alias' => 'Star mostrador', 'conexion' => 'dispositivo', 'ip_impresora' => '192.168.1.69', 'puerto' => 9100,
+            'tipo_impresion' => 'escpos', 'ancho_caracteres' => 48, 'uso' => 'ambos', 'activo' => true, 'predeterminada' => true,
+            'cash_drawer' => 'ninguno',
+        ]);
+
+        $id = $this->comprar([
+            'condicion' => 'contado',
+            'pago'      => ['origen' => 'caja', 'caja_id' => $this->caja->id, 'metodo_pago_id' => $this->metodo('Efectivo')],
+        ])->assertCreated()->json('compra.id');
+
+        // Impresora de la tablet: queda en cola para que la tablet la imprima
+        $this->postJson("/api/impresion/compras/{$id}", ['caja_id' => $this->caja->id])
+            ->assertOk()->assertJsonPath('en_cola', 1);
+
+        $texto = \App\Services\ImpresionService::compra(Compra::find($id), \App\Models\Impresora::first())->bytes();
+        $this->assertStringContainsString('COMPRA C-000001', $texto);
+        $this->assertStringContainsString('Harina', $texto);
+        $this->assertStringContainsString('$50.00', $texto);
+        $this->assertStringContainsString('Efectivo de ' . $this->caja->nombre, $texto);
+    }
+
     public function test_contado_desde_caja_no_puede_superar_el_efectivo(): void
     {
         $this->actuarComo('admin');
