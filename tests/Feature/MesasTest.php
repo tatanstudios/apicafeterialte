@@ -836,6 +836,30 @@ class MesasTest extends TestCase
         return $transporte;
     }
 
+    public function test_reimprimir_la_comanda_de_una_cuenta_saca_solo_lo_de_esa_cuenta(): void
+    {
+        $transporte = $this->impresoraFalsa();
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        $juan = $this->postJson("/api/mesas/ordenes/{$orden}/tickets", ['nombre' => 'Juan'])->assertSuccessful()->json('ticket_id');
+        $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1, 'notas' => 'para Ticket 1']])->assertOk();
+        $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 2, 'notas' => 'para Juan']], $juan)->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+        $comanda = Comanda::first();
+        $transporte->enviados = [];
+
+        $this->postJson("/api/mesas/comandas/{$comanda->id}/imprimir", ['ticket_id' => $juan])->assertOk()->assertJsonPath('impreso', true);
+        $copia = implode("\n", $transporte->enviados);
+        $this->assertStringContainsString('para Juan', $copia);
+        $this->assertStringNotContainsString('para Ticket 1', $copia);
+        $this->assertStringContainsString('Juan', $copia);
+        $this->assertStringContainsString('COPIA', $copia);
+
+        // Una cuenta que no va en esa comanda no imprime nada
+        $otra = $this->postJson("/api/mesas/ordenes/{$orden}/tickets", ['nombre' => 'Ana'])->json('ticket_id');
+        $this->postJson("/api/mesas/comandas/{$comanda->id}/imprimir", ['ticket_id' => $otra])->assertStatus(422);
+    }
+
     public function test_enviar_solo_los_seleccionados_deja_lo_demas_sin_enviar(): void
     {
         $this->actuarComo('cajero');
@@ -912,7 +936,7 @@ class MesasTest extends TestCase
             ->assertStatus(403)->assertJsonPath('invalido', true);
         $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'cantidad' => 4, 'autorizacion' => '4321'])->assertStatus(422);
         $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'autorizacion' => '4321'])
-            ->assertOk()->assertJsonPath('impresion.impresas', 1);
+            ->assertOk()->assertJsonPath('impresion', null);
 
         // Siguen 2 en la mesa; el cancelado queda en su propia línea
         $this->assertEqualsWithDelta(2, (float) OrdenItem::find($item)->cantidad, 0.0001);
@@ -923,12 +947,8 @@ class MesasTest extends TestCase
         $this->assertDatabaseHas('auditorias', ['accion' => 'cancelar_item']);
         $this->assertStringContainsString('Eduardo', $this->auditoria()['autorizado_por']);
 
-        // A cocina le llega el aviso, y lo que ya se imprimió no se vuelve a imprimir
-        $this->assertCount($impresos + 1, $transporte->enviados);
-        $aviso = end($transporte->enviados);
-        $this->assertStringContainsString('CANCELADO', $aviso);
-        $this->assertStringContainsString('Sándwich', $aviso);
-        $this->assertStringContainsString('Se fue uno', $aviso);
+        // Cancelar no imprime ticket, y lo que ya se imprimió no se vuelve a imprimir
+        $this->assertCount($impresos, $transporte->enviados);
         $this->agregar($orden, [['producto_id' => $this->frappe->id, 'cantidad' => 1, 'modificadores' => [$this->op['entera']]]]);
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
         $this->assertStringNotContainsString('Sándwich', end($transporte->enviados));
@@ -953,14 +973,145 @@ class MesasTest extends TestCase
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 2]]);
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
         $comanda = Comanda::first();
+        $impresos = count($transporte->enviados);
 
         $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Mesa equivocada'])->assertStatus(403);
         $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Mesa equivocada', 'autorizacion' => '4321'])->assertOk();
 
         $this->assertSame('cancelada', $comanda->fresh()->estado);
         $this->assertSame(0, OrdenItem::where('estado', '!=', 'cancelado')->count());
-        $this->assertStringContainsString('CANCELADO', end($transporte->enviados));
+        $this->assertCount($impresos, $transporte->enviados); // anular no imprime ticket
         $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Otra vez', 'autorizacion' => '4321'])->assertStatus(422);
+    }
+
+    public function test_bloque_por_pieza_cobra_cada_opcion_como_un_producto_y_el_ticket_junta_las_iguales(): void
+    {
+        $sodas = Producto::create(['nombre' => 'Sodas', 'tipo' => 'bien', 'clase' => 'producto_terminado', 'precio_venta' => 1.50,
+            'costo_unitario' => 0.50, 'controla_stock' => false, 'unidad_medida_id' => UnidadesMedida::where('nombre', 'Unidad')->value('id')]);
+        $sodas->categorias()->attach(Categoria::where('nombre', 'Pan')->value('id'));
+        // «Elige al menos 2» y por pieza: cada línea lleva un solo sabor y aun así se acepta
+        $sabor = GrupoModificador::create(['nombre' => 'Sabor', 'minimo' => 2, 'obligatorio' => true, 'por_pieza' => true]);
+        $uva = Modificador::create(['grupo_id' => $sabor->id, 'nombre' => 'Uva', 'precio' => 0, 'cantidad_maxima' => 10])->id;
+        $pepsi = Modificador::create(['grupo_id' => $sabor->id, 'nombre' => 'Pepsi', 'precio' => 0.25, 'cantidad_maxima' => 10])->id;
+        $sodas->gruposModificadores()->attach([$sabor->id => ['orden' => 1]]);
+
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        // Lo que manda la app al elegir 2 Uva y 2 Pepsi: una línea por sabor
+        $this->agregar($orden, [
+            ['producto_id' => $sodas->id, 'cantidad' => 2, 'modificadores' => [$uva]],
+            ['producto_id' => $sodas->id, 'cantidad' => 2, 'modificadores' => [$pepsi]],
+        ])->assertOk();
+        $uvaItem = OrdenItem::where('producto_id', $sodas->id)->get()->first(fn ($i) => $i->modificadores[0]['id'] === $uva);
+        $this->assertEqualsWithDelta(1.50, (float) $uvaItem->precio_unitario, 0.001);
+        $this->assertEqualsWithDelta(1.75, (float) OrdenItem::where('producto_id', $sodas->id)->where('id', '!=', $uvaItem->id)->value('precio_unitario'), 0.001);
+        // En comanda y ticket el sabor va con el nombre («Sodas · Uva»), no como extra con «*»
+        $this->assertSame('Sodas · Uva', $uvaItem->nombreConPieza());
+        $this->assertSame([], Modificador::extras($uvaItem->modificadores));
+        $this->assertSame('Sodas · Uva', $uvaItem->descripcion());
+
+        // Otro mesero agrega 1 Uva más: va en su propia línea, pero en el ticket sale junta
+        $this->actuarComo('mesero');
+        $this->agregar($orden, [['producto_id' => $sodas->id, 'cantidad' => 1, 'modificadores' => [$uva]]])->assertOk();
+        $this->assertSame(3, OrdenItem::where('producto_id', $sodas->id)->count());
+
+        $this->actuarComo('cajero');
+        $this->cobrar($orden, [])->assertCreated();
+        $venta = Venta::latest('id')->first();
+        $this->assertEqualsWithDelta(3 * 1.50 + 2 * 1.75, (float) $venta->total, 0.001);
+
+        $impresora = Impresora::create(['alias' => 'Caja', 'conexion' => 'red', 'ip_impresora' => '192.168.1.60', 'puerto' => 9100,
+            'tipo_impresion' => 'escpos', 'ancho_caracteres' => 48, 'uso' => 'ambos', 'activo' => true]);
+        $ticket = mb_convert_encoding(\App\Services\ImpresionService::ticket($venta->fresh(), $impresora)->bytes(), 'UTF-8', 'CP850');
+        $this->assertSame(1, preg_match_all('/\b3\.00\s+Sodas · Uva\s+1\.50\s+4\.50/mu', $ticket));
+        $this->assertSame(1, preg_match_all('/\b2\.00\s+Sodas · Pepsi\s+1\.75\s+3\.50/mu', $ticket));
+        $this->assertStringNotContainsString('* Uva', $ticket);
+        $this->assertStringNotContainsString('* Pepsi', $ticket);
+    }
+
+    public function test_el_monitor_de_caja_lista_las_comandas_del_turno_con_filtros_y_las_reimprime(): void
+    {
+        $transporte = $this->impresoraFalsa();
+        $this->actuarComo('cajero');
+        $m1 = $this->abrir($this->mesa1)['id'];
+        $this->agregar($m1, [['producto_id' => $this->sandwich->id, 'cantidad' => 1], $this->frappe(['entera'])])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$m1}/enviar")->assertOk();
+        $m2 = $this->abrir($this->mesa2)['id'];
+        $this->agregar($m2, [['producto_id' => $this->sandwich->id, 'cantidad' => 2]])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$m2}/enviar")->assertOk();
+        $turno = TurnoCaja::where('estado', 'abierto')->first();
+
+        // Una comanda de antes de abrir el turno no sale
+        Comanda::query()->update(['enviada_at' => now()]);
+        $vieja = Comanda::first()->replicate();
+        $vieja->fill(['numero' => '999', 'enviada_at' => $turno->abierto_at->copy()->subHour()])->save();
+
+        // El mesero no tiene «caja.historial»
+        $this->getJson("/api/caja/turnos/{$turno->id}/comandas")->assertStatus(403);
+
+        $this->actuarComo('admin');
+        $todas = $this->getJson("/api/caja/turnos/{$turno->id}/comandas")->assertOk();
+        $this->assertCount(3, $todas->json('comandas')); // Mesa 1: barra y cocina; Mesa 2: cocina
+        $this->assertCount(2, $todas->json('filtros.terminales'));
+        $this->assertCount(2, $todas->json('filtros.areas'));
+
+        $this->getJson("/api/caja/turnos/{$turno->id}/comandas?terminal_id={$this->mesa2->id}")->assertOk()
+            ->assertJsonCount(1, 'comandas')->assertJsonPath('comandas.0.terminal', 'MESA 2');
+        $cocina = AreaPreparacion::where('nombre', 'Cocina')->value('id');
+        $this->getJson("/api/caja/turnos/{$turno->id}/comandas?area_id={$cocina}")->assertOk()->assertJsonCount(2, 'comandas');
+        $this->getJson("/api/caja/turnos/{$turno->id}/comandas?buscar=frappu")->assertOk()->assertJsonCount(1, 'comandas');
+        $this->getJson("/api/caja/turnos/{$turno->id}/comandas?buscar=entera")->assertOk()->assertJsonCount(1, 'comandas'); // un extra
+
+        // Reimprimir sale como copia en la impresora
+        $impresos = count($transporte->enviados);
+        $id = $todas->json('comandas.0.id');
+        $this->postJson("/api/caja/comandas/{$id}/reimprimir")->assertOk()->assertJsonPath('impreso', true);
+        $this->assertCount($impresos + 1, $transporte->enviados);
+        $this->assertStringContainsString('COPIA', end($transporte->enviados));
+    }
+
+    public function test_el_mesero_ve_solo_sus_comandas_del_turno_abierto(): void
+    {
+        $this->impresoraFalsa();
+        $yo = $this->actuarComo('mesero');
+        $m1 = $this->abrir($this->mesa1)['id'];
+        $this->agregar($m1, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$m1}/enviar")->assertOk();
+
+        // Otro mesero envía en otra mesa: no le sale
+        $this->actuarComo('mesero');
+        $m2 = $this->abrir($this->mesa2)['id'];
+        $this->agregar($m2, [$this->frappe(['entera'])])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$m2}/enviar")->assertOk();
+
+        Sanctum::actingAs($yo, ['*'], 'sanctum');
+        $r = $this->getJson("/api/mesas/mis-comandas?caja_id={$this->caja->id}")->assertOk();
+        $this->assertNotNull($r->json('turno'));
+        $this->assertCount(1, $r->json('comandas'));
+        $this->assertSame($this->mesa1->id, $r->json('comandas.0.terminal_id'));
+        $this->assertSame('abierta', $r->json('comandas.0.orden_estado'));
+        $this->assertNotNull($r->json('comandas.0.orden_abierta_at'));
+        $this->assertNull($r->json('comandas.0.orden_cerrada_at'));
+
+        $this->assertSame('Ticket 1', $r->json('comandas.0.cuenta'));
+
+        // Un envío con productos de dos cuentas: la comanda dice las dos y cada producto la suya
+        $juan = $this->postJson("/api/mesas/ordenes/{$m1}/tickets", ['nombre' => 'Juan'])->assertSuccessful()->json('orden.tickets.1.id');
+        $this->agregar($m1, [['producto_id' => $this->sandwich->id, 'cantidad' => 1, 'notas' => 'sin cebolla']])->assertOk();
+        $this->agregar($m1, [['producto_id' => $this->sandwich->id, 'cantidad' => 2]], $juan)->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$m1}/enviar")->assertOk();
+        $mezcla = $this->getJson("/api/mesas/mis-comandas?caja_id={$this->caja->id}")->json('comandas.0');
+        $this->assertNull($mezcla['cuenta']);
+        $this->assertEqualsCanonicalizing(['Ticket 1', 'Juan'], $mezcla['cuentas']);
+        $this->assertEqualsCanonicalizing(['Ticket 1', 'Juan'], array_column($mezcla['items'], 'cuenta'));
+
+        // Lo puede reimprimir
+        $this->postJson('/api/mesas/comandas/' . $r->json('comandas.0.id') . '/imprimir')->assertOk()->assertJsonPath('impreso', true);
+
+        // Sin turno abierto no sale nada
+        TurnoCaja::query()->update(['estado' => 'cerrado', 'cerrado_at' => now()]);
+        $this->getJson("/api/mesas/mis-comandas?caja_id={$this->caja->id}")->assertOk()
+            ->assertJsonPath('turno', null)->assertJsonCount(0, 'comandas');
     }
 
     public function test_el_cliente_pide_menos_de_un_ingrediente_y_solo_se_descuenta_lo_que_salio(): void

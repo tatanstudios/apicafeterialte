@@ -243,6 +243,9 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial');
     // Monitor de cajas: cómo va el dinero de todas las cajas en vivo (quien supervisa cierres)
     Route::get('/caja/monitor', [TurnoApiController::class, 'monitor'])->middleware('permission:caja.historial');
+    // Comandas enviadas en el turno (con filtros) y reimprimirlas desde el monitor
+    Route::get('/caja/turnos/{turno}/comandas', [TurnoApiController::class, 'comandas'])->middleware('permission:caja.historial');
+    Route::post('/caja/comandas/{comanda}/reimprimir', [\App\Http\Controllers\Api\Mesas\MesaApiController::class, 'imprimirComanda'])->middleware('permission:caja.historial');
     // El detalle valida en el controlador: historial, o el turno es del usuario
     Route::get('/caja/turnos/{turno}', [TurnoApiController::class, 'mostrar'])
         ->middleware('permission:caja.historial|caja.abrir|caja.cerrar');
@@ -398,6 +401,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         // Cocina y barra trabajan con su ticket impreso: desde la mesa se reimprime o se marca entregada
         Route::post('/mesas/comandas/{comanda}/entregar', [MesaApiController::class, 'entregarComanda']);
         Route::post('/mesas/comandas/{comanda}/imprimir', [MesaApiController::class, 'imprimirComanda']);
+        // Las comandas que envió el mesero en el turno abierto, para reimprimirlas
+        Route::get('/mesas/mis-comandas', [MesaApiController::class, 'misComandas']);
         Route::post('/mesas/comandas/{comanda}/anular', [MesaApiController::class, 'anularComanda']);
     });
 

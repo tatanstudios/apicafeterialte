@@ -67,11 +67,18 @@ class OrdenItem extends Model
     }
 
     // Lo que va al ticket y la comanda: «Frappuccino (caramelo, deslactosada)», «Desayuno (sin Huevo)»
+    // «Soda · Pepsi (Hielo)»: la opción «por pieza» va con el nombre
     public function descripcion(): string
     {
-        $extras = collect(Modificador::textos($this->modificadores))
+        $extras = collect(Modificador::extras($this->modificadores))
             ->merge($this->textoAjustes())->filter()->join(', ');
-        return $this->nombre_producto . ($extras ? " ({$extras})" : '');
+        return $this->nombreConPieza() . ($extras ? " ({$extras})" : '');
+    }
+
+    /** «Soda · Pepsi» si lleva opción de un bloque «por pieza»; si no, el nombre del producto */
+    public function nombreConPieza(): string
+    {
+        return Modificador::nombre((string) $this->nombre_producto, $this->modificadores);
     }
 
     /** «Sin Huevo», «Huevo: 1 (lleva 2)», «Frijol: 300 g (lleva 150 g)» */

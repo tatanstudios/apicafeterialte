@@ -63,6 +63,10 @@ class VentaDetalle extends Model
     {
         $nombre = (string) $this->nombre_producto;
         $base = $this->producto?->nombre;
+        // Opción «por pieza» con el nombre: «Soda · Pepsi», no «Soda» y «* Pepsi»
+        if ($base) {
+            $base = Modificador::nombreConPieza($nombre, $base);
+        }
         $extras = array_values(array_filter($this->extras ?? [], fn ($e) => trim((string) $e) !== ''));
         if ($extras) {
             return [$base ?? $nombre, $extras];

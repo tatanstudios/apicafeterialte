@@ -67,4 +67,61 @@ class Modificador extends Model
         return collect($elegidos ?? [])->map(fn ($m) => ($m['opcion'] ?? '')
             . ((int) ($m['cantidad'] ?? 1) > 1 ? ' ×' . (int) $m['cantidad'] : ''))->filter()->values()->all();
     }
+
+    // ── Bloque «por pieza» ──────────────────────────────────────
+    // Su opción es la pieza misma (Soda de Pepsi): va en el nombre, «Soda · Pepsi», no como extra con «*»
+
+    /** La opción elegida es de un bloque «por pieza». Las líneas de antes de marcarlo se buscan por su id */
+    public static function esPieza(array $m): bool
+    {
+        if (array_key_exists('pieza', $m)) {
+            return (bool) $m['pieza'];
+        }
+        return !empty($m['id']) && in_array((int) $m['id'], self::idsPieza(), true);
+    }
+
+    /** Los extras para ticket y comanda, sin la opción «por pieza» (esa va en el nombre) */
+    public static function extras(?array $elegidos): array
+    {
+        return self::textos(array_values(array_filter($elegidos ?? [], fn ($m) => !self::esPieza($m))));
+    }
+
+    /** «Soda» con Pepsi por pieza → «Soda · Pepsi». Sin opción por pieza queda igual */
+    public static function nombre(string $nombre, ?array $elegidos): string
+    {
+        $piezas = collect($elegidos ?? [])->filter(fn ($m) => self::esPieza($m))->pluck('opcion')->filter()->join(', ');
+        return $piezas !== '' ? "{$nombre} · {$piezas}" : $nombre;
+    }
+
+    /**
+     * Del nombre guardado en la venta («Soda · Pepsi (Hielo)»), el nombre con su pieza: «Soda · Pepsi».
+     * Si después de «Soda · » no viene una opción «por pieza» (es una nota), queda «Soda».
+     */
+    public static function nombreConPieza(string $guardado, string $base): string
+    {
+        if (!str_starts_with($guardado, "{$base} · ")) {
+            return $base;
+        }
+        $resto = mb_substr($guardado, mb_strlen($base) + 3);
+        $nombres = self::nombresPieza();
+        usort($nombres, fn ($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+        foreach ($nombres as $pieza) {
+            if ($resto === $pieza || str_starts_with($resto, "{$pieza} (") || str_starts_with($resto, "{$pieza} · ")) {
+                return "{$base} · {$pieza}";
+            }
+        }
+        return $base;
+    }
+
+    private static function idsPieza(): array
+    {
+        return once(fn () => self::whereHas('grupo', fn ($q) => $q->where('por_pieza', true))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    private static function nombresPieza(): array
+    {
+        return once(fn () => self::whereHas('grupo', fn ($q) => $q->where('por_pieza', true))
+            ->pluck('nombre')->unique()->values()->all());
+    }
 }

@@ -197,14 +197,25 @@ class StarRaster
 
     private static function fuente(bool $negrita): string
     {
-        $archivo = $negrita ? 'consolab.ttf' : 'consola.ttf';
-        foreach ([resource_path("fonts/{$archivo}"), "C:\\Windows\\Fonts\\{$archivo}"] as $ruta) {
+        // Consolas si está (Windows); si no, DejaVu Sans Mono (libre), que viene en resources/fonts
+        // para el servidor en la nube, o la del sistema en Linux
+        $consolas = $negrita ? 'consolab.ttf' : 'consola.ttf';
+        $dejavu = $negrita ? 'DejaVuSansMono-Bold.ttf' : 'DejaVuSansMono.ttf';
+        $rutas = [
+            resource_path("fonts/{$consolas}"),
+            "C:\\Windows\\Fonts\\{$consolas}",
+            resource_path("fonts/{$dejavu}"),
+            "/usr/share/fonts/truetype/dejavu/{$dejavu}",
+            "/usr/share/fonts/dejavu/{$dejavu}",
+            "/usr/share/fonts/TTF/{$dejavu}",
+        ];
+        foreach ($rutas as $ruta) {
             if (is_file($ruta)) {
                 return $ruta;
             }
         }
 
-        throw new ImpresionException("No se encontró la fuente {$archivo} para imprimir en la Star (cópiala a resources/fonts)");
+        throw new ImpresionException("No se encontró la fuente {$dejavu} para imprimir en la Star (cópiala a resources/fonts)");
     }
 
     private static function tamanoPara(string $fuente, float $celda): float

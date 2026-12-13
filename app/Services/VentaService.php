@@ -255,7 +255,7 @@ class VentaService
                 ]);
                 $nota = trim((string) ($item['notas'] ?? ''));
                 $nombre = mb_substr($linea->descripcion() . ($nota !== '' ? " · {$nota}" : ''), 0, 300);
-                $extras = collect(Modificador::textos($elegidos))->merge($linea->textoAjustes())
+                $extras = collect(Modificador::extras($elegidos))->merge($linea->textoAjustes())
                     ->when($nota !== '', fn ($c) => $c->push($nota))->filter()->values()->all();
                 $modificadores = Modificador::ids($elegidos);
                 $ajustes = $linea->factoresAjuste();

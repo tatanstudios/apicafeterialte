@@ -16,6 +16,7 @@ class GrupoModificador extends Model
         'multiple',
         'minimo',
         'maximo',
+        'por_pieza',
         'activo',
     ];
 
@@ -24,6 +25,7 @@ class GrupoModificador extends Model
         'multiple' => 'boolean',
         'minimo' => 'integer',
         'maximo' => 'integer',
+        'por_pieza' => 'boolean',
         'activo' => 'boolean',
     ];
 

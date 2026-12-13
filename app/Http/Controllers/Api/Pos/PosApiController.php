@@ -84,6 +84,8 @@ class PosApiController extends Controller
                 // Unidades en total del grupo (contando repeticiones); maximo null = sin tope
                 'minimo'      => (int) $g->minimo,
                 'maximo'      => $g->maximo,
+                // Cada opción elegida es una pieza: al vender se separa en su propia línea
+                'por_pieza'   => (bool) $g->por_pieza,
                 'opciones'    => $g->opciones->map(fn ($o) => ['id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio,
                     'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva, 'agotado' => $agotadas->contains($o->id)]),
             ]),

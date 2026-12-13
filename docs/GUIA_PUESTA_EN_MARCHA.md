@@ -202,7 +202,7 @@ Cada empleado entra con su usuario.
   4. Se pueden hacer **cuentas separadas** (pasar productos de una cuenta a otra), imprimir la **precuenta**, cobrar solo algunos productos o **cobrar toda la mesa**.
   5. Al cobrar todo, la mesa queda libre.
 - **Descuentos:** por producto o a toda la venta. Encima del máximo se pide el PIN.
-- **Cancelar un producto ya enviado:** pide motivo y PIN, y a la cocina le sale un aviso **CANCELADO**.
+- **Cancelar un producto ya enviado:** pide motivo y PIN. No se imprime ningún ticket.
 - **Consumo interno** (cena del personal): se agrega a $0.00, no se cobra y solo baja los ingredientes.
 - **Venta a crédito:** elige el cliente (con límite de crédito) y cobra con Crédito; el ticket sale para la firma. Después, el cliente abona en **Clientes → Cuentas por cobrar**.
 

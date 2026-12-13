@@ -122,7 +122,7 @@
               "titulo": "Quitar o cancelar",
               "puntos": [
                 "Lo que aún no se envía se quita sin más.",
-                "Lo ya enviado se cancela con motivo y el PIN de un encargado. Sale un aviso CANCELADO a cocina y queda en auditoría."
+                "Lo ya enviado se cancela con motivo y el PIN de un encargado. Queda en auditoría."
               ]
             },
             {
@@ -433,7 +433,7 @@
                 "Cobrar todo: cobra lo pendiente del pedido.",
                 "Cobrar una parte: marca los productos y toca «Cobrar N». Quedan como «Pagado» y el resto sigue pendiente.",
                 "Agregar productos: vuelve a la venta rápida en modo «Agregando al pedido de …».",
-                "Cancelar un producto: pide motivo y PIN; a cocina sale el aviso CANCELADO."
+                "Cancelar un producto: pide motivo y PIN."
               ]
             }
           ],

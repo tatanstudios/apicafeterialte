@@ -80,10 +80,10 @@ class ImpresionService
 
         if ($conComandas && !$copia) {
             $venta->loadMissing('detalles.producto:id,nombre');
-            // Con extras: el nombre solo del producto y cada extra en su renglón («* Leche»)
+            // Con extras: el nombre del producto («Soda · Pepsi» si es por pieza) y cada extra en su renglón («* Leche»)
             $trabajos = array_merge($trabajos, self::comandas($venta->detalles->map(fn ($d) => [
                 'producto_id' => $d->producto_id,
-                'nombre'      => $d->extras ? ($d->producto?->nombre ?? $d->nombre_producto) : $d->nombre_producto,
+                'nombre'      => $d->extras ? $d->partesTicket()[0] : $d->nombre_producto,
                 'cantidad'    => (float) $d->cantidad,
                 'unidad'      => $d->unidad,
                 'notas'       => $d->extras ?? [],
@@ -125,13 +125,15 @@ class ImpresionService
      * impresora). Los extras y las notas van debajo de cada línea.
      * @return TrabajoImpresion[]
      */
-    public static function imprimirComanda(\App\Models\Comanda $comanda, ?int $usuarioId, bool $reimpresion = false): array
+    public static function imprimirComanda(\App\Models\Comanda $comanda, ?int $usuarioId, bool $reimpresion = false, ?int $ticketId = null): array
     {
         $comanda->loadMissing(['orden.terminal', 'area.impresora', 'usuario:id,nombre', 'items' => fn ($q) => $q->where('estado', '!=', 'cancelado')]);
+        // Con cuenta: solo lo de esa cuenta («Ticket 1»), aunque la comanda haya llevado varias
+        $deLaComanda = $comanda->items->when($ticketId, fn ($c) => $c->where('ticket_id', $ticketId))->values();
 
-        $items = $comanda->items->map(fn ($i) => [
+        $items = $deLaComanda->map(fn ($i) => [
             'producto_id' => $i->producto_id,
-            'nombre'      => $i->nombre_producto,
+            'nombre'      => $i->nombreConPieza(), // «Soda · Pepsi»
             'cantidad'    => (float) $i->cantidad,
             'unidad'      => null,
             'notas'       => self::notasDeItem($i),
@@ -142,7 +144,7 @@ class ImpresionService
         }
 
         // La cuenta de la mesa ("Ticket 1") sale centrada, como en el formato del negocio
-        $cuentas = $comanda->items->pluck('ticket_id')->unique();
+        $cuentas = $deLaComanda->pluck('ticket_id')->unique();
         $cuenta = $cuentas->count() === 1 ? \App\Models\OrdenTicket::find($cuentas->first())?->nombre : null;
         $terminal = $comanda->orden->terminal;
 
@@ -183,63 +185,10 @@ class ImpresionService
         };
     }
 
-    /**
-     * Aviso a cocina o barra de lo que se canceló después de enviarlo: un ticket
-     * "CANCELADO" por área, para que no lo preparen. Nunca frena la cancelación.
-     * @param \App\Models\OrdenItem[] $items
-     * @return TrabajoImpresion[]
-     */
-    public static function imprimirCancelacion(array $items, string $motivo, \App\Models\Administrador $usuario, \App\Models\Administrador $autorizador): array
-    {
-        $trabajos = [];
-        $enviados = collect($items)->filter(fn ($i) => $i->comanda_id);
-
-        foreach ($enviados->groupBy('comanda_id') as $grupo) {
-            $primero = $grupo->first();
-            $primero->loadMissing(['comanda.area.impresora', 'orden.terminal']);
-            $comanda = $primero->comanda;
-            $terminal = $primero->orden->terminal;
-
-            $lineas = $grupo->map(fn ($i) => [
-                'producto_id' => $i->producto_id,
-                'nombre'      => $i->nombre_producto,
-                'cantidad'    => (float) $i->cantidad,
-                'unidad'      => null,
-                'notas'       => self::notasDeItem($i),
-            ])->all();
-
-            $extra = array_values(array_filter([
-                "Mesero: {$usuario->nombre}",
-                $autorizador->id !== $usuario->id ? "Autorizó: {$autorizador->nombre}" : null,
-                "Motivo: {$motivo}",
-            ]));
-
-            try {
-                $impresora = self::impresoraDeArea($comanda->area) ?? self::impresoraDeTickets($terminal->caja_id);
-                if ($impresora) {
-                    $doc = self::comanda($lineas, $impresora, [
-                        'numero'    => $comanda->numero,
-                        'area'      => $comanda->area?->nombre,
-                        'lugar'     => self::lugar($terminal),
-                        'para_llevar' => self::paraLlevar($terminal),
-                        'extra'     => $extra,
-                        'cancelado' => true,
-                        'marca'     => 'CANCELADO',
-                    ]);
-                    $trabajos[] = self::enviar($impresora, $doc, 'comanda', 'comanda', $comanda->id, $usuario->id);
-                }
-            } catch (\Throwable $e) {
-                report($e);
-            }
-        }
-
-        return $trabajos;
-    }
-
     // Debajo de cada línea, una por renglón con "*": los extras, lo que no lleva y la nota
     private static function notasDeItem(\App\Models\OrdenItem $i): array
     {
-        return collect(\App\Models\Modificador::textos($i->modificadores))
+        return collect(\App\Models\Modificador::extras($i->modificadores))
             ->merge($i->textoAjustes())
             ->when($i->notas, fn ($c) => $c->push($i->notas))->values()->all();
     }
@@ -276,9 +225,9 @@ class ImpresionService
             $cantidad = rtrim(rtrim(number_format((float) $i->cantidad, 3, '.', ''), '0'), '.');
             $subtotal = round((float) $i->cantidad * (float) $i->precio_unitario, 2);
             $total += $subtotal;
-            $doc->parrafo($i->nombre_producto);
-            // Extras y cambios debajo, un renglón cada uno con «*», como en la comanda
-            foreach ($i->modificadores ?? [] as $m) {
+            $doc->parrafo($i->nombreConPieza());
+            // Extras y cambios debajo, un renglón cada uno con «*», como en la comanda (la pieza ya va en el nombre)
+            foreach (array_filter($i->modificadores ?? [], fn ($m) => !\App\Models\Modificador::esPieza($m)) as $m) {
                 $veces = max(1, (int) ($m['cantidad'] ?? 1));
                 $doc->parrafo('  * ' . $m['opcion'] . ($veces > 1 ? " ×{$veces}" : '')
                     . ((float) ($m['precio'] ?? 0) > 0 ? ' (+' . $dinero((float) $m['precio'] * $veces) . ')' : ''));
@@ -583,12 +532,26 @@ class ImpresionService
 
         $doc->avanzar()->separador('=')->avanzar()
             ->negrita()->linea($fila('Cant', 'Descripción', 'Precio', 'Total'))->normal();
+        // El mismo producto con los mismos extras y precio va en un solo renglón con la cantidad sumada
+        // (2 × Sodas · Uva de un mesero + 1 de otro = 3 × Sodas · Uva). Lo que lleva descuento va aparte
+        $porRenglon = [];
         foreach ($venta->detalles as $d) {
+            [$nombre, $extras] = $d->partesTicket();
+            $clave = (float) $d->descuento > 0 ? "d{$d->id}"
+                : json_encode([$d->producto_id, $nombre, $extras, number_format((float) $d->precio_unitario, 2, '.', '')]);
+            if (isset($porRenglon[$clave])) {
+                $porRenglon[$clave]['cantidad'] += (float) $d->cantidad;
+                continue;
+            }
+            $porRenglon[$clave] = ['nombre' => $nombre, 'extras' => $extras, 'cantidad' => (float) $d->cantidad,
+                'precio' => (float) $d->precio_unitario, 'descuento' => (float) $d->descuento];
+        }
+        foreach ($porRenglon as $r) {
             // La descripción larga sigue en las líneas de abajo, en su misma columna
             // Con extras: el producto solo y cada extra en su renglón («* Leche»)
-            [$nombre, $extras] = $d->partesTicket();
+            ['nombre' => $nombre, 'extras' => $extras] = $r;
             $partes = explode("\n", wordwrap($nombre, max($cDesc - 1, 8), "\n", true));
-            $doc->linea($fila($numero($d->cantidad), array_shift($partes), $numero($d->precio_unitario), $numero((float) $d->cantidad * (float) $d->precio_unitario)));
+            $doc->linea($fila($numero($r['cantidad']), array_shift($partes), $numero($r['precio']), $numero($r['cantidad'] * $r['precio'])));
             foreach ($partes as $resto) {
                 $doc->linea(str_repeat(' ', $cCant) . $resto);
             }
@@ -599,8 +562,8 @@ class ImpresionService
                     $doc->linea(str_repeat(' ', $cCant + 2) . $resto);
                 }
             }
-            if ((float) $d->descuento > 0) {
-                $doc->linea($fila('', 'Descuento', '', '-' . $numero($d->descuento)));
+            if ($r['descuento'] > 0) {
+                $doc->linea($fila('', 'Descuento', '', '-' . $numero($r['descuento'])));
             }
         }
 
@@ -616,6 +579,7 @@ class ImpresionService
             $doc->linea('Anticipo recibido: $ ' . $numero($venta->anticipo_aplicado))
                 ->linea('Pagado hoy: $ ' . $numero((float) $venta->total - (float) $venta->anticipo_aplicado));
         }
+        $doc->alinear('centro')->negrita()->linea('Propina NO Incluida')->normal();
 
         $doc->alinear('izquierda')
             ->linea('Total en letras:')
@@ -1112,7 +1076,20 @@ class ImpresionService
                 $impresora = $t->impresora;
                 $bytes = base64_decode($t->contenido);
                 if ($impresora->tipo_impresion === 'star_raster') {
-                    $bytes = StarRaster::desdeEscPos($bytes, $impresora->ancho_caracteres);
+                    // Si no se puede convertir (falta la fuente o GD), ese trabajo queda con error
+                    // visible en «Impresiones con error» en vez de tumbar la cola entera sin avisar
+                    try {
+                        $bytes = StarRaster::desdeEscPos($bytes, $impresora->ancho_caracteres);
+                    } catch (\Throwable $e) {
+                        report($e);
+                        $t->intentos++;
+                        $t->estado = 'error';
+                        $t->error = mb_substr('El servidor no pudo preparar el ticket para la Star: ' . $e->getMessage(), 0, 500);
+                        $t->save();
+                        Cache::forget(self::CLAVE_TOMADO . $t->id);
+
+                        return null;
+                    }
                 }
 
                 return [
@@ -1123,7 +1100,7 @@ class ImpresionService
                     'puerto'    => (int) ($impresora->puerto ?: 9100),
                     'bytes'     => base64_encode($bytes),
                 ];
-            });
+            })->filter()->values();
         });
     }
 

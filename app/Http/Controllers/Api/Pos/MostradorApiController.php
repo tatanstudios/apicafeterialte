@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Cada pedido es una cuenta con el nombre del cliente dentro de la orden abierta de la
  * terminal de mostrador de la caja (tipo "caja"). Así usa todo lo de las mesas:
- * comandas por área, cancelación con aviso CANCELADO, extras, ingredientes, existencia
+ * comandas por área, cancelación con motivo y PIN, extras, ingredientes, existencia
  * apartada y cobro con varias formas de pago (POST /mesas/ordenes/{orden}/cobrar).
  */
 class MostradorApiController extends Controller

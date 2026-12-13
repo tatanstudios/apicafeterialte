@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Caja;
 
 use App\Http\Controllers\Controller;
 use App\Models\Caja;
+use App\Models\Comanda;
 use App\Models\Compra;
 use App\Models\ConfiguracionNegocio;
 use App\Models\EntradaInventario;
@@ -16,6 +17,7 @@ use App\Models\TurnoCaja;
 use App\Services\AuditoriaService;
 use App\Services\AutorizacionService;
 use App\Services\CajaService;
+use App\Http\Controllers\Api\Mesas\MesaApiController;
 use App\Services\InventarioService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -580,6 +582,69 @@ class TurnoApiController extends Controller
             ] + collect($totales($movsHoy))->mapWithKeys(fn ($v, $k) => ["{$k}_hoy" => $v])->all(),
             'cajas'    => $cajas->values(),
             'cierres_recientes' => $cierres,
+        ]);
+    }
+
+    /**
+     * GET /caja/turnos/{turno}/comandas?terminal_id=&area_id=&usuario_id=&estado=&buscar=
+     * Las comandas que se enviaron a cocina o barra mientras el turno estuvo abierto: de las mesas
+     * del salón y de la venta rápida de esa caja, de la más reciente a la más vieja. Trae también las opciones de los filtros.
+     */
+    public function comandas(Request $request, TurnoCaja $turno)
+    {
+        $validator = validator($request->all(), [
+            'terminal_id' => 'nullable|integer',
+            'area_id'     => 'nullable|integer',
+            'usuario_id'  => 'nullable|integer',
+            'estado'      => 'nullable|in:activas,cancelada',
+            'buscar'      => 'nullable|string|max:80',
+        ]);
+        if ($validator->fails()) {
+            return $this->errorValidacion($validator);
+        }
+
+        $delTurno = Comanda::query()
+            // Las mesas sin caja asignada son de todo el salón; la venta rápida y las mesas con caja, de esa caja
+            ->whereHas('orden.terminal', fn ($q) => $q->where(fn ($w) => $w->whereNull('caja_id')->orWhere('caja_id', $turno->caja_id)))
+            ->where('enviada_at', '>=', $turno->abierto_at)
+            ->when($turno->cerrado_at, fn ($q) => $q->where('enviada_at', '<=', $turno->cerrado_at));
+
+        $comandas = (clone $delTurno)
+            ->with(['area', 'orden.terminal', 'usuario:id,nombre', 'items.ticket:id,nombre'])
+            ->when($request->filled('terminal_id'), fn ($q) => $q->whereHas('orden', fn ($o) => $o->where('terminal_id', $request->terminal_id)))
+            ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
+            ->when($request->filled('usuario_id'), fn ($q) => $q->where('usuario_id', $request->usuario_id))
+            ->when($request->estado === 'cancelada', fn ($q) => $q->where('estado', 'cancelada'))
+            ->when($request->estado === 'activas', fn ($q) => $q->where('estado', '!=', 'cancelada'))
+            // Número de comanda, producto, extra o nota («#12», «sodas», «uva», «sin hielo»)
+            ->when($request->filled('buscar'), function ($q) use ($request) {
+                $texto = trim(ltrim(trim($request->buscar), '#'));
+                $like = '%' . mb_strtolower($texto) . '%';
+                $q->where(fn ($w) => $w->where('numero', $texto)->orWhere('numero', 'like', '%' . $texto)
+                    ->orWhereHas('items', fn ($i) => $i->where(fn ($x) => $x->where('nombre_producto', 'like', '%' . $texto . '%')
+                        ->orWhere('notas', 'like', '%' . $texto . '%')
+                        // Los extras se guardan en JSON: «Uva», «Leche deslactosada»
+                        ->orWhereRaw('LOWER(CAST(modificadores AS CHAR)) LIKE ?', [$like]))));
+            })
+            ->orderByDesc('enviada_at')->orderByDesc('id')
+            ->limit(300)->get();
+
+        // Opciones de los filtros: solo lo que aparece en las comandas del turno
+        $todas = (clone $delTurno)->with(['area:id,nombre', 'orden.terminal:id,nombre', 'usuario:id,nombre'])->get();
+
+        return response()->json([
+            'success'  => 1,
+            'turno'    => ['id' => $turno->id, 'caja' => $turno->caja?->nombre, 'abierto_at' => $turno->abierto_at?->format('Y-m-d H:i:s'),
+                'cerrado_at' => $turno->cerrado_at?->format('Y-m-d H:i:s')],
+            'comandas' => $comandas->map(fn ($c) => MesaApiController::formatoComanda($c))->values(),
+            'filtros'  => [
+                'terminales' => $todas->map(fn ($c) => $c->orden?->terminal)->filter()->unique('id')->sortBy('nombre')
+                    ->map(fn ($t) => ['id' => $t->id, 'nombre' => $t->nombre])->values(),
+                'areas'      => $todas->map->area->filter()->unique('id')->sortBy('nombre')
+                    ->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre])->values(),
+                'usuarios'   => $todas->map->usuario->filter()->unique('id')->sortBy('nombre')
+                    ->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->nombre])->values(),
+            ],
         ]);
     }
 

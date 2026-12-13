@@ -16,6 +16,7 @@ use App\Models\OrdenTicket;
 use App\Models\Producto;
 use App\Models\Receta;
 use App\Models\Terminal;
+use App\Models\TurnoCaja;
 use App\Services\ImpresionService;
 use App\Services\OrdenService;
 use App\Services\ProduccionService;
@@ -66,7 +67,7 @@ class MesaApiController extends Controller
 
     public static function formatoComanda(Comanda $c): array
     {
-        $c->loadMissing(['area', 'orden.terminal', 'usuario:id,nombre', 'items']);
+        $c->loadMissing(['area', 'orden.terminal', 'usuario:id,nombre', 'items.ticket:id,nombre']);
 
         return [
             'id'           => $c->id,
@@ -77,7 +78,9 @@ class MesaApiController extends Controller
             'para_llevar'  => ImpresionService::paraLlevar($c->orden->terminal),
             // La cuenta ("Ticket 1", "Juan") cuando toda la comanda es de una sola, como en el ticket térmico
             'cuenta'       => ($cuentas = $c->items->pluck('ticket_id')->unique())->count() === 1
-                ? \App\Models\OrdenTicket::find($cuentas->first())?->nombre : null,
+                ? $c->items->first()->ticket?->nombre : null,
+            // Todas las cuentas que lleva («Ticket 1», «Juan»), para cuando la comanda mezcla varias
+            'cuentas'      => $c->items->map(fn (OrdenItem $i) => $i->ticket?->nombre)->filter()->unique()->values(),
             'area'         => $c->area?->nombre,
             'color'        => $c->area?->color ?? '#6b7280',
             'estado'       => $c->estado,
@@ -89,12 +92,13 @@ class MesaApiController extends Controller
             'entregada_at' => $c->entregada_at?->format('Y-m-d H:i:s'),
             'items'        => $c->items->map(fn (OrdenItem $i) => [
                 'id'            => $i->id,
-                'nombre'        => $i->nombre_producto,
+                'nombre'        => $i->nombreConPieza(),
                 'cantidad'      => (float) $i->cantidad,
-                'modificadores' => \App\Models\Modificador::textos($i->modificadores),
+                'modificadores' => \App\Models\Modificador::extras($i->modificadores),
                 'notas'         => $i->notas,
                 'ajustes'       => $i->textoAjustes(),
                 'cancelado'     => $i->estado === 'cancelado',
+                'cuenta'        => $i->ticket?->nombre,
             ]),
         ];
     }
@@ -233,6 +237,8 @@ class MesaApiController extends Controller
                 // Unidades en total del grupo (contando repeticiones); maximo null = sin tope
                 'minimo'      => (int) $g->minimo,
                 'maximo'      => $g->maximo,
+                // Cada opción elegida es una pieza: al vender se separa en su propia línea
+                'por_pieza'   => (bool) $g->por_pieza,
                 'opciones'    => $g->opciones->map(fn ($o) => ['id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio,
                     'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
                     // Sin stock negativo: la opción cuyo insumo ya no alcanza para una porción
@@ -370,7 +376,7 @@ class MesaApiController extends Controller
         return response()->json([
             'success'   => 1,
             'message'   => $cancelado ? 'Producto cancelado' : 'Producto quitado',
-            'impresion' => $cancelado ? self::avisoCancelacion($cancelado, $datos['motivo'], $request->user()) : null,
+            'impresion' => null, // Cancelar lo ya enviado no imprime ticket
             'orden'     => self::formatoOrden($item->orden->fresh()),
         ]);
     }
@@ -382,25 +388,14 @@ class MesaApiController extends Controller
             ['motivo.required' => 'Indica por qué se anula la comanda']);
         if ($error) return $error;
 
-        $cancelado = OrdenService::anularComanda($comanda, $request->user(), $datos['motivo']);
+        OrdenService::anularComanda($comanda, $request->user(), $datos['motivo']);
 
         return response()->json([
             'success'   => 1,
             'message'   => "Comanda #{$comanda->numero} anulada",
-            'impresion' => self::avisoCancelacion($cancelado, $datos['motivo'], $request->user()),
+            'impresion' => null, // Anular no imprime ticket
             'orden'     => self::formatoOrden($comanda->orden->fresh()),
         ]);
-    }
-
-    // El ticket CANCELADO sale en el área; si falla, la cancelación igual queda
-    private static function avisoCancelacion(array $cancelado, string $motivo, $usuario): array
-    {
-        $trabajos = collect(ImpresionService::imprimirCancelacion($cancelado['items'], $motivo, $usuario, $cancelado['autorizador']));
-
-        return [
-            'impresas' => $trabajos->where('estado', 'impreso')->count(),
-            'errores'  => $trabajos->where('estado', 'error')->pluck('error')->values(),
-        ];
     }
 
     // POST /mesas/ordenes/{orden}/enviar {notas?}: comandas a cocina y barra
@@ -605,10 +600,52 @@ class MesaApiController extends Controller
         return response()->json(['success' => 1, 'comanda' => self::formatoComanda($comanda->fresh())]);
     }
 
+    /**
+     * GET /mesas/mis-comandas?caja_id=: las comandas que envió quien pregunta desde que se abrió el
+     * turno de su caja (el de la tablet, o la caja asignada al mesero). Sin turno abierto, nada.
+     */
+    public function misComandas(Request $request)
+    {
+        [$datos, $error] = $this->validar($request, ['caja_id' => 'nullable|integer']);
+        if ($error) return $error;
+
+        $cajaId = $datos['caja_id'] ?? $request->user()->caja_id;
+        $turno = $cajaId ? TurnoCaja::with('caja:id,nombre')->where('caja_id', $cajaId)->where('estado', 'abierto')->latest('abierto_at')->first() : null;
+        if (!$turno) {
+            return response()->json(['success' => 1, 'turno' => null, 'comandas' => []]);
+        }
+
+        $comandas = Comanda::with(['area', 'orden.terminal', 'usuario:id,nombre', 'items.ticket:id,nombre'])
+            ->where('usuario_id', $request->user()->id)
+            ->where('enviada_at', '>=', $turno->abierto_at)
+            // Las mesas sin caja son de todo el salón; la venta rápida, de su caja
+            ->whereHas('orden.terminal', fn ($q) => $q->where(fn ($w) => $w->whereNull('caja_id')->orWhere('caja_id', $turno->caja_id)))
+            ->orderByDesc('enviada_at')->orderByDesc('id')->limit(300)->get();
+
+        return response()->json([
+            'success'  => 1,
+            'turno'    => ['id' => $turno->id, 'caja' => $turno->caja?->nombre, 'abierto_at' => $turno->abierto_at->format('Y-m-d H:i:s')],
+            'comandas' => $comandas->map(fn (Comanda $c) => self::formatoComanda($c) + [
+                'terminal_id'  => $c->orden->terminal_id,
+                'orden_estado' => $c->orden->estado,
+                // Cada orden es una vez que se ocupó la mesa: la pantalla las separa por hora
+                'orden_numero'     => $c->orden->numero,
+                'orden_abierta_at' => $c->orden->abierta_at?->format('Y-m-d H:i:s'),
+                'orden_cerrada_at' => $c->orden->cerrada_at?->format('Y-m-d H:i:s'),
+            ])->values(),
+        ]);
+    }
+
     // POST /mesas/comandas/{comanda}/imprimir — reimpresión (sale marcada como COPIA)
+    // ticket_id: solo lo de esa cuenta («Ticket 1»), si la comanda llevó varias
     public function imprimirComanda(Request $request, Comanda $comanda)
     {
-        $trabajos = collect(ImpresionService::imprimirComanda($comanda, $request->user()->id, true));
+        $request->validate(['ticket_id' => 'nullable|integer']);
+        $ticketId = $request->integer('ticket_id') ?: null;
+        if ($ticketId && !$comanda->items()->where('ticket_id', $ticketId)->where('estado', '!=', 'cancelado')->exists()) {
+            return response()->json(['success' => 0, 'message' => 'Esta comanda no lleva productos de esa cuenta'], 422);
+        }
+        $trabajos = collect(ImpresionService::imprimirComanda($comanda, $request->user()->id, true, $ticketId));
         $errores = $trabajos->where('estado', 'error');
 
         return response()->json([
