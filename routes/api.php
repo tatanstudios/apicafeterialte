@@ -75,6 +75,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::middleware('permission:configuracion.gestionar')->group(function () {
         Route::get('/configuracion/ticket-cierre', [NegocioApiController::class, 'ticketCierre']);
         Route::put('/configuracion/ticket-cierre', [NegocioApiController::class, 'actualizarTicketCierre']);
+        // Orden de los botones del menú de inicio de la tablet (se lee con GET /configuracion/negocio)
+        Route::put('/configuracion/orden-menu', [NegocioApiController::class, 'actualizarOrdenMenu']);
     });
 
     // Facturación electrónica (DTE Hacienda): incluye credenciales, solo quien gestiona la configuración

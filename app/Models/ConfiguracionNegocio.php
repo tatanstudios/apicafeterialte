@@ -28,6 +28,7 @@ class ConfiguracionNegocio extends Model
         'ticket_por_comprar',
         'ticket_cierre',
         'venta_rapida',
+        'orden_menu',
         'mensaje_ticket',
     ];
 
@@ -52,6 +53,7 @@ class ConfiguracionNegocio extends Model
     protected $casts = [
         'ticket_cierre'                  => 'array',
         'venta_rapida'                   => 'array',
+        'orden_menu'                     => 'array',
         'permitir_stock_negativo'        => 'boolean',
         'descuento_max_sin_autorizacion' => 'decimal:2',
         'cierre_ciego'                   => 'boolean',

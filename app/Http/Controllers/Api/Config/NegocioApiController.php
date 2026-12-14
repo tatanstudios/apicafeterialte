@@ -57,6 +57,29 @@ class NegocioApiController extends Controller
         ]);
     }
 
+    // PUT /configuracion/orden-menu (configuracion.gestionar): orden de los botones del menú de inicio.
+    // Lista de claves de módulo de la tablet; vacía = orden de fábrica
+    public function actualizarOrdenMenu(Request $request)
+    {
+        $datos = $request->validate([
+            'orden'   => 'present|array|max:50',
+            'orden.*' => 'string|max:40|distinct',
+        ]);
+
+        $config = ConfiguracionNegocio::actual();
+        $antes  = $config->orden_menu;
+        $orden  = array_values($datos['orden']);
+        $config->update(['orden_menu' => $orden ?: null]);
+
+        AuditoriaService::registrar('configuracion', 'orden_menu', $config, ['orden_menu' => $antes], ['orden_menu' => $orden ?: null]);
+
+        return response()->json([
+            'success'    => 1,
+            'message'    => $orden ? 'Orden del menú guardado' : 'El menú vuelve al orden de fábrica',
+            'orden_menu' => $orden ?: null,
+        ]);
+    }
+
     // POST /configuracion/negocio (multipart, por el logo)
     public function actualizar(Request $request)
     {

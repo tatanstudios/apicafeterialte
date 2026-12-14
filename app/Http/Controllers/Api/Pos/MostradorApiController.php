@@ -137,7 +137,17 @@ class MostradorApiController extends Controller
     {
         $datos = $this->validar($request, ['caja_id' => 'required|integer|exists:cajas,id']);
         $terminal = self::terminalDe((int) $datos['caja_id']);
-        $orden = Orden::where('terminal_id', $terminal->id)->where('estado', 'abierta')->first();
+        // Los pedidos por cobrar de todas las cajas: lo que metió un mesero lo puede seguir o cobrar
+        // otro desde su turno (se cobra en la caja de quien cobra). Los de esta caja van primero
+        $ordenes = Orden::where('estado', 'abierta')
+            ->whereHas('terminal', fn ($q) => $q->where('tipo', 'caja'))
+            ->with('terminal.caja:id,nombre')
+            ->get()
+            ->sortBy(fn ($o) => $o->terminal_id === $terminal->id ? 0 : 1);
+        $pedidos = $ordenes->flatMap(fn ($o) => self::pendientes($o)->map(fn ($p) => $p + [
+            'caja'   => $o->terminal->caja?->nombre ?? $o->terminal->nombre,
+            'propio' => $o->terminal_id === $terminal->id,
+        ]))->values();
 
         // Para avisar al cerrar el turno: mesas que todavía tienen algo por cobrar
         $mesas = Orden::where('estado', 'abierta')->where('terminal_id', '!=', $terminal->id)
@@ -146,7 +156,7 @@ class MostradorApiController extends Controller
 
         return response()->json([
             'success'          => 1,
-            'pedidos'          => self::pendientes($orden),
+            'pedidos'          => $pedidos,
             'mesas_por_cobrar' => $mesas->map(fn ($o) => $o->terminal->nombre)->values(),
         ]);
     }

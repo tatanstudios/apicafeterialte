@@ -527,6 +527,23 @@ class ImpresionTest extends TestCase
             ->assertJsonPath('data.productos', false)->assertJsonPath('data.gastos', true)->assertJsonPath('data.por_comprar', false);
     }
 
+    public function test_solo_el_admin_ordena_el_menu_y_todos_lo_leen(): void
+    {
+        $this->actuarComo('cajero');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'mesas']])->assertForbidden();
+
+        $this->actuarComo('admin');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'turno']])->assertUnprocessable();
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'mesas']])->assertOk()
+            ->assertJsonPath('orden_menu', ['turno', 'mesas']);
+
+        $this->actuarComo('cajero');
+        $this->getJson('/api/configuracion/negocio')->assertOk()->assertJsonPath('data.orden_menu', ['turno', 'mesas']);
+
+        $this->actuarComo('admin');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => []])->assertOk()->assertJsonPath('orden_menu', null);
+    }
+
     public function test_el_ticket_de_cierre_omite_las_secciones_apagadas(): void
     {
         $this->impresora(['predeterminada' => true]);

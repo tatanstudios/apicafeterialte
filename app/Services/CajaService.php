@@ -7,6 +7,7 @@ use App\Models\ArqueoCaja;
 use App\Models\Caja;
 use App\Models\ConfiguracionNegocio;
 use App\Models\MetodoPago;
+use App\Models\Modificador;
 use App\Models\MovimientoCaja;
 use App\Models\MovimientoInventario;
 use App\Models\TurnoCaja;
@@ -518,26 +519,36 @@ class CajaService
     {
         $ventas = Venta::where('turno_id', $turno->id)->where('estado', '!=', 'anulada');
 
+        // Por producto; los de bloque «por pieza» (Sodas), un renglón por sabor: «2 x Soda · Pepsi», sin total de Soda
         $productos = DB::table('ventas_detalle')
             ->join('ventas', 'ventas.id', '=', 'ventas_detalle.venta_id')
             ->leftJoin('productos', 'productos.id', '=', 'ventas_detalle.producto_id')
             ->where('ventas.turno_id', $turno->id)
             ->where('ventas.estado', '!=', 'anulada')
             ->where('ventas_detalle.consumo_interno', false)
-            ->groupBy('ventas_detalle.producto_id', DB::raw('COALESCE(productos.nombre, ventas_detalle.nombre_producto)'))
-            ->orderByDesc(DB::raw('SUM(ventas_detalle.cantidad - ventas_detalle.cantidad_devuelta)'))
+            ->groupBy('ventas_detalle.producto_id', 'productos.nombre', 'ventas_detalle.nombre_producto')
             ->get([
-                DB::raw('COALESCE(productos.nombre, ventas_detalle.nombre_producto) as producto'),
+                'ventas_detalle.producto_id',
+                'productos.nombre as base',
+                'ventas_detalle.nombre_producto',
                 DB::raw('SUM(ventas_detalle.cantidad - ventas_detalle.cantidad_devuelta) as cantidad'),
                 // Lo devuelto descuenta su parte del subtotal
                 DB::raw('SUM(CASE WHEN ventas_detalle.cantidad > 0 THEN ventas_detalle.subtotal * (ventas_detalle.cantidad - ventas_detalle.cantidad_devuelta) / ventas_detalle.cantidad ELSE 0 END) as total'),
             ])
-            ->filter(fn ($p) => (float) $p->cantidad > 0)
             ->map(fn ($p) => [
-                'producto' => $p->producto,
-                'cantidad' => round((float) $p->cantidad, 4),
-                'total'    => round((float) $p->total, 2),
+                'clave'    => $p->producto_id . '|' . ($nombre = $p->base ? Modificador::nombreConPieza((string) $p->nombre_producto, $p->base) : $p->nombre_producto),
+                'producto' => $nombre,
+                'cantidad' => (float) $p->cantidad,
+                'total'    => (float) $p->total,
             ])
+            ->groupBy('clave')
+            ->map(fn ($g) => [
+                'producto' => $g->first()['producto'],
+                'cantidad' => round($g->sum('cantidad'), 4),
+                'total'    => round($g->sum('total'), 2),
+            ])
+            ->filter(fn ($p) => $p['cantidad'] > 0)
+            ->sortByDesc('cantidad')
             ->values()
             ->all();
 
