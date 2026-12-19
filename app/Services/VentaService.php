@@ -51,6 +51,7 @@ class VentaService
                 'producto'        => $producto,
                 'nombre'          => $l['nombre'] ?? $producto->nombre,
                 'extras'          => $l['extras'] ?? [],
+                'extras_ocultos'  => $l['extras_ocultos'] ?? [],
                 'cantidad'        => $cantidad,
                 'precio_unitario' => $precio,
                 'importe'         => $importe,
@@ -233,6 +234,7 @@ class VentaService
             $modificadores = $item['modificadores_orden'] ?? [];
             $ajustes = $item['ajustes_orden'] ?? [];
             $extras = $item['extras_orden'] ?? []; // para ticket y comanda: un renglón por extra, cambio de receta y nota
+            $ocultos = $item['ocultos_orden'] ?? []; // de esos extras, los que no van en el ticket del cliente
             // Venta directa con extras ("azúcar extra") o receta cambiada ("sin huevo"): el precio
             // lleva los extras, el nombre los muestra en ticket y comanda y el inventario baja lo que salió
             $precioEsperado = (float) $producto->precio_venta;
@@ -257,6 +259,7 @@ class VentaService
                 $nombre = mb_substr($linea->descripcion() . ($nota !== '' ? " · {$nota}" : ''), 0, 300);
                 $extras = collect(Modificador::extras($elegidos))->merge($linea->textoAjustes())
                     ->when($nota !== '', fn ($c) => $c->push($nota))->filter()->values()->all();
+                $ocultos = Modificador::ocultos($elegidos);
                 $modificadores = Modificador::ids($elegidos);
                 $ajustes = $linea->factoresAjuste();
                 $precioEsperado = round((float) $producto->precio_venta + $extra, 2);
@@ -294,6 +297,7 @@ class VentaService
                 'producto'        => $producto,
                 'nombre'          => $nombre,
                 'extras'          => $extras,
+                'extras_ocultos'  => $ocultos,
                 'modificadores'   => $modificadores,
                 'ajustes'         => $ajustes,
                 'cantidad'        => $cantidad,
@@ -524,6 +528,7 @@ class VentaService
                         'producto_id'     => $producto->id,
                         'nombre_producto' => $l['nombre'],
                         'extras'          => $l['extras'] ?: null,
+                        'extras_ocultos'  => ($l['extras_ocultos'] ?? []) ?: null,
                         'unidad'          => $producto->unidadMedida?->abreviatura,
                         'cantidad'        => $l['cantidad'],
                         'precio_unitario' => $l['precio_unitario'],

@@ -229,6 +229,7 @@ class ConfigMesasApiController extends Controller
             'opciones'  => $g->opciones->map(fn ($o) => [
                 'id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio, 'activo' => $o->activo,
                 'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
+                'ocultar_ticket' => $o->ocultar_ticket,
                 'producto_id' => $o->producto_id, 'insumo' => $o->insumo?->nombre,
                 'cantidad' => $o->cantidad !== null ? (float) $o->cantidad : null,
                 'unidad_medida_id' => $o->unidad_medida_id, 'unidad' => $o->unidad?->abreviatura,
@@ -286,6 +287,7 @@ class ConfigMesasApiController extends Controller
             "{$p}.*.maximo"           => 'nullable|integer|min:1|max:20',
             "{$p}.*.obligatorio"      => 'nullable|boolean',
             "{$p}.*.exclusiva"        => 'nullable|boolean',
+            "{$p}.*.ocultar_ticket"   => 'nullable|boolean',
             "{$p}.*.activo"           => 'nullable|boolean',
             "{$p}.*.producto_id"      => 'nullable|integer|exists:productos,id',
             "{$p}.*.cantidad"         => "nullable|required_with:{$p}.*.producto_id|numeric|gt:0|max:99999",
@@ -356,6 +358,7 @@ class ConfigMesasApiController extends Controller
                 'orden'            => $n,
                 'obligatorio'      => isset($o['obligatorio']) ? (bool) $o['obligatorio'] : ($opcion?->obligatorio ?? false),
                 'exclusiva'        => isset($o['exclusiva']) ? (bool) $o['exclusiva'] : ($opcion?->exclusiva ?? false),
+                'ocultar_ticket'   => isset($o['ocultar_ticket']) ? (bool) $o['ocultar_ticket'] : ($opcion?->ocultar_ticket ?? false),
                 'activo'           => isset($o['activo']) ? (bool) $o['activo'] : ($opcion?->activo ?? true),
                 'eliminada'        => false,
             ];

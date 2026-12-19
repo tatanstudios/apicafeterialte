@@ -13,6 +13,7 @@ class VentaDetalle extends Model
         'producto_id',
         'nombre_producto',
         'extras',
+        'extras_ocultos',
         'unidad',
         'cantidad',
         'precio_unitario',
@@ -27,6 +28,7 @@ class VentaDetalle extends Model
 
     protected $casts = [
         'extras'            => 'array',
+        'extras_ocultos'    => 'array',
         'cantidad'          => 'decimal:4',
         'precio_unitario'   => 'decimal:2',
         'descuento_valor'   => 'decimal:2',
@@ -69,7 +71,15 @@ class VentaDetalle extends Model
         }
         $extras = array_values(array_filter($this->extras ?? [], fn ($e) => trim((string) $e) !== ''));
         if ($extras) {
-            return [$base ?? $nombre, $extras];
+            // Lo marcado «No va en el ticket» sale en la comanda, no en el ticket del cliente
+            $ocultos = $this->extras_ocultos ?? [];
+            foreach ($ocultos as $oculto) {
+                $k = array_search($oculto, $extras, true);
+                if ($k !== false) {
+                    unset($extras[$k]);
+                }
+            }
+            return [$base ?? $nombre, array_values($extras)];
         }
         if (!$base || $nombre === $base) {
             return [$nombre, []];

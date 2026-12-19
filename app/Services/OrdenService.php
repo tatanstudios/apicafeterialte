@@ -266,7 +266,9 @@ class OrdenService
             }
             // pieza: la opción va en el nombre («Soda · Pepsi»), no como extra
             $elegidos[] = ['id' => $opcion->id, 'grupo' => $grupo->nombre, 'opcion' => $opcion->nombre, 'precio' => (float) $opcion->precio]
-                + ($veces > 1 ? ['cantidad' => $veces] : []) + ($grupo->por_pieza ? ['pieza' => true] : []);
+                + ($veces > 1 ? ['cantidad' => $veces] : []) + ($grupo->por_pieza ? ['pieza' => true] : [])
+                // oculto: sale en la comanda pero no en el ticket del cliente («Salsa aparte»)
+                + ($opcion->ocultar_ticket ? ['oculto' => true] : []);
             $extra += (float) $opcion->precio * $veces;
         }
 
@@ -821,6 +823,7 @@ class OrdenService
                     'nombre_orden' => $i->descripcion(),
                     // Para el ticket: el producto en su renglón y cada extra debajo («* Leche»)
                     'extras_orden' => collect(Modificador::extras($i->modificadores))->merge($i->textoAjustes())->filter()->values()->all(),
+                    'ocultos_orden'       => Modificador::ocultos($i->modificadores),
                     'modificadores_orden' => Modificador::ids($i->modificadores),
                     'ajustes_orden'       => $i->factoresAjuste(),
                 ])->all(),

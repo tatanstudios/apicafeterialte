@@ -15,6 +15,7 @@ class Modificador extends Model
         'cantidad_maxima',
         'obligatorio',
         'exclusiva',
+        'ocultar_ticket',
         'producto_id',
         'cantidad',
         'unidad_medida_id',
@@ -31,6 +32,7 @@ class Modificador extends Model
         'activo' => 'boolean',
         'obligatorio' => 'boolean',
         'exclusiva' => 'boolean',
+        'ocultar_ticket' => 'boolean',
         'eliminada' => 'boolean',
     ];
 
@@ -66,6 +68,29 @@ class Modificador extends Model
     {
         return collect($elegidos ?? [])->map(fn ($m) => ($m['opcion'] ?? '')
             . ((int) ($m['cantidad'] ?? 1) > 1 ? ' ×' . (int) $m['cantidad'] : ''))->filter()->values()->all();
+    }
+
+    // ── «No va en el ticket» ────────────────────────────────────
+    // Sale en la comanda («Salsa aparte» para cocina) pero no en el ticket ni la precuenta del cliente
+
+    /** La opción no se imprime en el ticket del cliente. Las líneas guardadas antes se buscan por su id */
+    public static function esOculta(array $m): bool
+    {
+        if (array_key_exists('oculto', $m)) {
+            return (bool) $m['oculto'];
+        }
+        return !empty($m['id']) && in_array((int) $m['id'], self::idsOcultos(), true);
+    }
+
+    /** Los textos de los extras que no van en el ticket del cliente («Salsa aparte») */
+    public static function ocultos(?array $elegidos): array
+    {
+        return self::textos(array_values(array_filter($elegidos ?? [], fn ($m) => !self::esPieza($m) && self::esOculta($m))));
+    }
+
+    private static function idsOcultos(): array
+    {
+        return once(fn () => self::where('ocultar_ticket', true)->pluck('id')->map(fn ($id) => (int) $id)->all());
     }
 
     // ── Bloque «por pieza» ──────────────────────────────────────

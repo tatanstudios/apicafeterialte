@@ -227,7 +227,8 @@ class ImpresionService
             $total += $subtotal;
             $doc->parrafo($i->nombreConPieza());
             // Extras y cambios debajo, un renglón cada uno con «*», como en la comanda (la pieza ya va en el nombre)
-            foreach (array_filter($i->modificadores ?? [], fn ($m) => !\App\Models\Modificador::esPieza($m)) as $m) {
+            // Lo marcado «No va en el ticket» (Salsa aparte) es para cocina, no para el cliente
+            foreach (array_filter($i->modificadores ?? [], fn ($m) => !\App\Models\Modificador::esPieza($m) && !\App\Models\Modificador::esOculta($m)) as $m) {
                 $veces = max(1, (int) ($m['cantidad'] ?? 1));
                 $doc->parrafo('  * ' . $m['opcion'] . ($veces > 1 ? " ×{$veces}" : '')
                     . ((float) ($m['precio'] ?? 0) > 0 ? ' (+' . $dinero((float) $m['precio'] * $veces) . ')' : ''));
